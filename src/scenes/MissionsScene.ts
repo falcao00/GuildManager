@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { CLASSES } from '../data/adventurers';
+import { missionLog } from '../data/missionLog';
 import { canTakeMission, MISSION_RULES } from '../data/missions';
 import { formatDuration, GameState, type MissionData } from '../systems/GameState';
 import { msUntilNextDay } from '../systems/GameClock';
@@ -107,9 +108,11 @@ export class MissionsScene extends Phaser.Scene {
     }
     this.add.text(px, t + 26, `Missão rank ${row.rank}`, FONT.heading).setOrigin(0.5);
     this.add.text(px, t + 58, row.title, { ...FONT.body, align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5);
-    this.add
-      .text(px - pw / 2 + 24, t + 82, this.detailText(row), { ...FONT.small, fontSize: '14px', lineSpacing: 3, wordWrap: { width: pw - 48 } })
-      .setOrigin(0, 0);
+    if (row.status !== 'andamento') {
+      this.add
+        .text(px - pw / 2 + 24, t + 82, this.detailText(row), { ...FONT.small, fontSize: '14px', lineSpacing: 3, wordWrap: { width: pw - 48 } })
+        .setOrigin(0, 0);
+    }
 
     const body = t + 250;
     if (row.status === 'concluida') {
@@ -122,14 +125,46 @@ export class MissionsScene extends Phaser.Scene {
       if (!lead || lead.activity?.kind !== 'missao') return;
       const act = lead.activity;
       this.add
-        .text(px, body + 20, `Em missão: ${party.map((a) => `${a!.name} (${a!.rank})`).join(', ')}`, { ...FONT.body, fontSize: '16px', align: 'center', wordWrap: { width: pw - 40 } })
+        .text(px, t + 90, `Em missão: ${party.map((a) => `${a!.name} (${a!.rank})`).join(', ')}`, { ...FONT.small, color: css(COLORS.text), align: 'center', wordWrap: { width: pw - 40 } })
         .setOrigin(0.5);
-      const status = this.add.text(px, body + 65, '', FONT.body).setOrigin(0.5);
-      const refresh = () => status.setText(Date.now() >= act.until ? 'Missão terminada!' : `Falta ${formatDuration(act.until - Date.now())}`);
+      const status = this.add.text(px, t + 116, '', { ...FONT.body, fontSize: '16px', color: css(COLORS.gold) }).setOrigin(0.5);
+
+      // Diário da missão: as falas vão aparecendo conforme o tempo real passa.
+      const boxTop = t + 136;
+      const boxH = Date.now() >= act.until ? 290 : 360;
+      this.add.rectangle(px, boxTop + boxH / 2, pw - 32, boxH, COLORS.bg).setStrokeStyle(1, COLORS.gold, 0.3);
+      this.add.text(px - pw / 2 + 26, boxTop + 10, 'Diário da missão', { ...FONT.small, fontSize: '13px', color: css(COLORS.gold) });
+      const logText = this.add
+        .text(px - pw / 2 + 26, boxTop + 32, '', { ...FONT.small, fontSize: '14px', color: css(COLORS.text), lineSpacing: 4, wordWrap: { width: pw - 64 } })
+        .setOrigin(0, 0);
+      const log = missionLog({
+        missionId: act.missionId,
+        title: act.title,
+        rank: act.rank,
+        names: party.map((a) => a!.name),
+        since: act.since,
+        until: act.until,
+      });
+      const openedDone = Date.now() >= act.until;
+      let shown = -1;
+      const refresh = () => {
+        const now = Date.now();
+        status.setText(now >= act.until ? 'Missão terminada!' : `Falta ${formatDuration(act.until - now)}`);
+        const visible = log.filter((l) => l.at <= now);
+        if (visible.length === shown) return;
+        shown = visible.length;
+        // Mostra as falas mais recentes que cabem na caixa (a mais nova embaixo).
+        for (let k = visible.length; k >= 1; k--) {
+          logText.setText(visible.slice(-k).map((l) => `[${formatDuration(l.at - act.since)}] ${l.text}`).join('\n'));
+          if (logText.height <= boxH - 44) break;
+        }
+        if (shown > 0 && visible.length < log.length) this.tweens.add({ targets: logText, alpha: { from: 0.6, to: 1 }, duration: 400 });
+        if (now >= act.until && !openedDone) restart(); // a missão acabou com a tela aberta: mostra o botão de concluir
+      };
       refresh();
-      this.time.addEvent({ delay: 30_000, loop: true, callback: refresh });
+      this.time.addEvent({ delay: 5_000, loop: true, callback: refresh });
       if (Date.now() >= act.until) {
-        new Button(this, px, body + 130, 'Concluir missão', () => {
+        new Button(this, px, t + ph - 70, 'Concluir missão', () => {
           const result = state.finishMission(lead.id);
           if (typeof result === 'string') return toast(this, result, COLORS.danger);
           const loot = result.members.reduce((n, m) => n + m.consumables.length + m.items.length, 0);
@@ -141,7 +176,7 @@ export class MissionsScene extends Phaser.Scene {
           );
           this.time.delayedCall(2500, () => restart());
         }, { width: 300, primary: true });
-        this.add.text(px, body + 175, 'O loot fica com quem foi (veja no painel do aventureiro).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
+        this.add.text(px, t + ph - 30, 'O loot fica com quem foi (veja no painel do aventureiro).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
       }
       return;
     }
