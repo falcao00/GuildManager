@@ -34,3 +34,6 @@ export const EXHAUSTED_DAMAGE_MULTIPLIER = 0.5;
 
 /** Limite de rodadas de uma luta; depois disso é empate (padrão). */
 export const MAX_ROUNDS = 50;
+
+/** Dano mínimo de cada golpe depois da armadura (padrão de Claude: armadura nunca anula o golpe). */
+export const MIN_DAMAGE_PER_HIT = 1;

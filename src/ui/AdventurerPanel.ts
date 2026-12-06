@@ -9,7 +9,7 @@ import { activityLabel, GameState } from '../systems/GameState';
 import { bar } from './AdventurerCard';
 import { Button } from './Button';
 import { toast } from './Dialog';
-import { EQUIPMENT_CATEGORY_LABELS, SLOT_CATEGORY } from '../data/items';
+import { ARMOR_WEIGHT_LABELS, armorWeight, cannotEquipReason, EQUIPMENT_CATEGORY_LABELS, SLOT_CATEGORY } from '../data/items';
 import { StatBars } from './StatBars';
 import { COLORS, FONT, css } from './theme';
 
@@ -89,7 +89,7 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
         .on('pointerup', () => equipmentPicker(scene, a, slot, reopen));
     }
     if (item) {
-      layer.add(scene.add.text(cx, cy, item.name, { ...FONT.small, color: css(COLORS.text), fontSize: '13px', align: 'center', wordWrap: { width: SLOT_SIZE - 8 } }).setOrigin(0.5));
+      layer.add(scene.add.text(cx, cy, itemLabel(item.name), { ...FONT.small, color: css(COLORS.text), fontSize: '13px', align: 'center', wordWrap: { width: SLOT_SIZE - 8 } }).setOrigin(0.5));
     } else {
       layer.add(slotIcon(scene, slot, cx, cy));
     }
@@ -121,6 +121,13 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
 
   layer.add(new Button(scene, width / 2, top + ph - 40, 'Fechar', close, { width: 200 }));
   return layer;
+}
+
+/** Nome do item; armaduras mostram também o tipo (Leve, Média, Pesada). */
+function itemLabel(name: string, sep = '\n') {
+  const weight = armorWeight(name);
+  if (!weight || name.toLowerCase().includes(ARMOR_WEIGHT_LABELS[weight].toLowerCase())) return name;
+  return `${name}${sep}(${ARMOR_WEIGHT_LABELS[weight]})`;
 }
 
 const PICK_COLS = 6;
@@ -156,7 +163,7 @@ function equipmentPicker(scene: Phaser.Scene, a: AdventurerData, slot: Equipment
 
   const current = equipmentOf(a)[slot];
   const left = width / 2 - pw / 2 + 40;
-  layer.add(scene.add.text(left, top + 108, `Equipado agora: ${current ? current.name : 'nada'}`, FONT.body).setOrigin(0, 0.5));
+  layer.add(scene.add.text(left, top + 108, `Equipado agora: ${current ? itemLabel(current.name, ' ') : 'nada'}`, FONT.body).setOrigin(0, 0.5));
   if (current) {
     layer.add(new Button(scene, width / 2 + pw / 2 - 110, top + 108, 'Tirar item', () => done(state.unequipToInventory(a.id, slot)), { width: 160, height: 34, fontSize: 15 }));
   }
@@ -172,11 +179,15 @@ function equipmentPicker(scene: Phaser.Scene, a: AdventurerData, slot: Equipment
   items.slice(0, PICK_COLS * PICK_ROWS).forEach((it, i) => {
     const x = x0 + (i % PICK_COLS) * (PICK_SIZE + gap);
     const y = y0 + Math.floor(i / PICK_COLS) * (PICK_SIZE + gap);
+    // Itens que a classe não pode usar (ex.: armadura pesada para Mago) aparecem apagados.
+    const forbidden = cannotEquipReason(a.classId, it.name);
     const box = scene.add.rectangle(x, y, PICK_SIZE, PICK_SIZE, COLORS.bg).setStrokeStyle(2, COLORS.muted, 0.6).setInteractive({ useHandCursor: true });
-    box.on('pointerover', () => box.setStrokeStyle(2, COLORS.gold));
+    box.on('pointerover', () => box.setStrokeStyle(2, forbidden ? COLORS.danger : COLORS.gold));
     box.on('pointerout', () => box.setStrokeStyle(2, COLORS.muted, 0.6));
-    box.on('pointerup', () => done(state.equipFromInventory(a.id, slot, it.id)));
-    layer.add([box, scene.add.text(x, y, it.name, { ...FONT.small, color: css(COLORS.text), fontSize: '14px', align: 'center', wordWrap: { width: PICK_SIZE - 8 } }).setOrigin(0.5)]);
+    box.on('pointerup', () => (forbidden ? toast(scene, forbidden, COLORS.danger) : done(state.equipFromInventory(a.id, slot, it.id))));
+    const label = scene.add.text(x, y, itemLabel(it.name), { ...FONT.small, color: css(COLORS.text), fontSize: '14px', align: 'center', wordWrap: { width: PICK_SIZE - 8 } }).setOrigin(0.5);
+    if (forbidden) label.setAlpha(0.4);
+    layer.add([box, label]);
     if (it.quantity > 1) layer.add(scene.add.text(x + PICK_SIZE / 2 - 5, y + PICK_SIZE / 2 - 3, `x${it.quantity}`, FONT.small).setOrigin(1));
   });
   if (items.length > PICK_COLS * PICK_ROWS) {

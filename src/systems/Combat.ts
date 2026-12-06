@@ -1,7 +1,9 @@
 import {
   DOUBLE_ATTACK_BASE, DOUBLE_ATTACK_BONUS_PER_10_SPEED, EXHAUSTED_DAMAGE_MULTIPLIER,
   MAGIC_MULTIPLIER, MAX_ROUNDS, MELEE_MULTIPLIER, RESOURCE_COST_PER_ATTACK,
+  MIN_DAMAGE_PER_HIT,
 } from '../data/combat';
+import { ARMOR_REDUCTION, armorWeight } from '../data/items';
 import { effectiveStats, type AdventurerData } from './Adventurer';
 
 /** Gerador de números entre 0 e 1 (troque por um com semente para lutas reproduzíveis). */
@@ -24,6 +26,18 @@ export function magicDamage(a: Combatant): number {
 /** Dano de um ataque: o personagem usa o melhor entre corpo a corpo e magia. */
 export function attackDamage(a: Combatant): number {
   return Math.max(meleeDamage(a), magicDamage(a));
+}
+
+/** Quanto a armadura vestida tira de cada golpe recebido: leve 1, média 2, pesada 3, sem armadura 0. */
+export function armorReduction(a: Pick<AdventurerData, 'equipment'>): number {
+  const armor = a.equipment?.armor;
+  const weight = armor ? armorWeight(armor.name) : null;
+  return weight ? ARMOR_REDUCTION[weight] : 0;
+}
+
+/** Dano de um golpe depois da armadura do alvo (nunca abaixo do mínimo por golpe). */
+export function damageAfterArmor(raw: number, target: Pick<AdventurerData, 'equipment'>): number {
+  return Math.max(MIN_DAMAGE_PER_HIT, raw - armorReduction(target));
 }
 
 /** Chance (0 a 1) de dar 2 ataques na rodada: 30% + 5% a cada 10 de Velocidade (proporcional). */
@@ -86,7 +100,8 @@ export function performAction(attacker: Fighter, target: Fighter, round: number,
   }
   attacker.resource -= cost;
 
-  const perHit = attackDamage(a) * (exhausted ? EXHAUSTED_DAMAGE_MULTIPLIER : 1);
+  // A armadura do alvo reduz cada golpe (no ataque duplo, reduz os dois).
+  const perHit = damageAfterArmor(attackDamage(a) * (exhausted ? EXHAUSTED_DAMAGE_MULTIPLIER : 1), target.adventurer);
   const damage = Math.round(perHit * hits);
   target.health = Math.max(0, target.health - damage);
   return {
