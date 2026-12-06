@@ -91,6 +91,16 @@ export type ItemInfo = {
   health?: number;
   stamina?: number;
   mana?: number;
+  /** Colares: chance a mais de ataque duplo (0,05 = +5%). */
+  doubleAttack?: number;
+  /** Colares: Vida recuperada a cada golpe que acerta. */
+  lifeOnHit?: number;
+  /** Colares: dano devolvido a quem bate, a cada golpe recebido. */
+  thorns?: number;
+  /** Colares: XP a mais (0,1 = +10%). */
+  xpBonus?: number;
+  /** Colares: ouro a mais nas missões (0,1 = +10%). */
+  missionGoldBonus?: number;
 };
 
 /** Itens com regras definidas, pelo nome em minúsculas. Todos são rank D por enquanto. */
@@ -109,6 +119,12 @@ export const ITEM_CATALOG: Record<string, ItemInfo> = {
   'anel de safira': { rank: 'D', stats: { intelligence: 1 } },
   'anel de âmbar': { rank: 'D', stats: { strength: 1 } },
   'anel de mox': { rank: 'D', stats: { speed: 1 } },
+  // Colares (regras do usuário, 2026-12-06). Rank D é padrão de Claude.
+  'amuleto da fúria': { rank: 'D', doubleAttack: 0.05 },
+  'colar do sangue': { rank: 'D', lifeOnHit: 2 },
+  'pingente de espinhos': { rank: 'D', thorns: 1 },
+  'colar do herói': { rank: 'D', xpBonus: 0.1 },
+  'medalhão do mercador': { rank: 'D', missionGoldBonus: 0.1 },
   'armadura leve': { rank: 'D' },
   'armadura média': { rank: 'D' },
   'armadura pesada': { rank: 'D' },
@@ -146,6 +162,11 @@ export const CLASS_WEAPONS: Record<ClassId, { kinds: WeaponKind[]; label: string
   mago: { kinds: ['varinha'], label: 'varinhas' },
 };
 
+/** Soma um efeito numérico de todos os itens equipados. */
+export function equippedTotal(equipment: Partial<Record<string, { name: string } | null>> | undefined, key: 'doubleAttack' | 'lifeOnHit' | 'thorns' | 'xpBonus' | 'missionGoldBonus'): number {
+  return Object.values(equipment ?? {}).reduce((sum, it) => sum + ((it && itemInfo(it.name)?.[key]) || 0), 0);
+}
+
 /** Escudos ocupam uma mão; só dá para usar um. */
 export const isShield = (name: string) => itemInfo(name)?.shield ?? name.toLowerCase().includes('escudo');
 
@@ -167,9 +188,17 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
   return `${CLASSES[classId].name} só usa armadura ${allowed}.`;
 }
 
-/** Itens de teste para o botão de debug do Inventário (só no npm run dev). */
-export const DEBUG_EQUIPMENT = [
-  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples',
-  'Varinha complexa', 'Escudo grande', 'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira',
-  'Anel de Âmbar', 'Anel de Mox',
+/** Itens de teste para os botões de debug do Inventário (só no npm run dev). Dois grupos para caber nos 16 espaços. */
+export const DEBUG_EQUIPMENT: { label: string; items: string[] }[] = [
+  {
+    label: 'armas',
+    items: ['Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples', 'Varinha complexa', 'Escudo grande'],
+  },
+  {
+    label: 'joias',
+    items: [
+      'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira', 'Anel de Âmbar', 'Anel de Mox',
+      'Amuleto da Fúria', 'Colar do Sangue', 'Pingente de Espinhos', 'Colar do Herói', 'Medalhão do Mercador',
+    ],
+  },
 ];

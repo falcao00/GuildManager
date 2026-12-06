@@ -27,14 +27,16 @@ export class InventoryScene extends Phaser.Scene {
     this.add.text(width / 2 - 250, top + 45, 'Ouro', FONT.heading).setOrigin(0, 0.5);
     this.add.text(width / 2 + 250, top + 45, String(guild.gold), { ...FONT.title, fontSize: '34px' }).setOrigin(1, 0.5);
 
-    // Botão de debug (só no npm run dev): põe itens de equipamento de teste no inventário.
+    // Botões de debug (só no npm run dev): põem itens de equipamento de teste no inventário.
     if (import.meta.env.DEV) {
-      new Button(this, width - 140, top + 45, 'DEBUG: itens de teste', () => {
-        const error = DEBUG_EQUIPMENT.map((name) => state.addToInventory(name)).find((e) => e);
-        state.save();
-        if (error) toast(this, error, COLORS.danger);
-        else this.scene.restart();
-      }, { width: 220, height: 30, fontSize: 13 });
+      DEBUG_EQUIPMENT.forEach((group, i) => {
+        new Button(this, width - 140, top + 30 + i * 36, `DEBUG: ${group.label} de teste`, () => {
+          const error = group.items.map((name) => state.addToInventory(name)).find((e) => e);
+          state.save();
+          if (error) toast(this, error, COLORS.danger);
+          else this.scene.restart();
+        }, { width: 220, height: 30, fontSize: 13 });
+      });
     }
 
     // Loot

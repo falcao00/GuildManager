@@ -1,5 +1,5 @@
 import { STAT_MAX, STAT_MIN } from '../data/config';
-import { itemInfo } from '../data/items';
+import { equippedTotal, itemInfo } from '../data/items';
 import {
   CLASSES, RACES, RANKS, RANK_MULTIPLIER, XP_TO_NEXT_RANK,
   type ClassId, type RaceId, type Rank, type ResourceType, type Stats,
@@ -55,6 +55,11 @@ export function equipItem(a: AdventurerData, slot: EquipmentSlot, item: Equipped
   a.health = fit(a.health, before.health, maxHealth(a));
   a.resource = fit(a.resource, before.resource, maxResource(a));
   return previous;
+}
+
+/** Multiplicador do ouro de uma missão: +10% para cada aventureiro do grupo com Medalhão do Mercador. */
+export function missionGoldMultiplier(party: Pick<AdventurerData, 'equipment'>[]): number {
+  return 1 + party.reduce((sum, a) => sum + equippedTotal(a.equipment, 'missionGoldBonus'), 0);
 }
 
 /** Bônus dos itens equipados (anéis etc.): status, Vida e Stamina/Mana máximas. */
@@ -186,7 +191,7 @@ export function createAdventurer(name: string, classId: ClassId, raceId: RaceId,
 /** Dá experiência e sobe de rank quantas vezes for preciso. Retorna os ranks alcançados. */
 export function addExperience(a: AdventurerData, amount: number): Rank[] {
   const promoted: Rank[] = [];
-  a.xp += amount;
+  a.xp += Math.round(amount * (1 + equippedTotal(a.equipment, 'xpBonus'))); // Colar do Herói: +10%
   let needed = XP_TO_NEXT_RANK[a.rank];
   while (needed !== null && a.xp >= needed) {
     a.xp -= needed;

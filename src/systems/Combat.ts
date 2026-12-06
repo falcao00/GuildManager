@@ -3,8 +3,8 @@ import {
   MAGIC_MULTIPLIER, MAX_ROUNDS, MELEE_MULTIPLIER, RESOURCE_COST_PER_ATTACK,
   MIN_DAMAGE_PER_HIT,
 } from '../data/combat';
-import { ARMOR_REDUCTION, armorWeight, itemInfo, type ItemInfo } from '../data/items';
-import { effectiveStats, type AdventurerData } from './Adventurer';
+import { ARMOR_REDUCTION, armorWeight, equippedTotal, itemInfo, type ItemInfo } from '../data/items';
+import { effectiveStats, maxHealth, type AdventurerData } from './Adventurer';
 
 /** Gerador de números entre 0 e 1 (troque por um com semente para lutas reproduzíveis). */
 export type Rng = () => number;
@@ -56,7 +56,8 @@ export function damageAfterArmor(raw: number, target: Pick<AdventurerData, 'equi
 /** Chance (0 a 1) de dar 2 ataques na rodada: 30% + 5% a cada 10 de Velocidade (proporcional). */
 export function doubleAttackChance(a: Combatant): number {
   const speed = effectiveStats(a).speed;
-  return DOUBLE_ATTACK_BASE + DOUBLE_ATTACK_BONUS_PER_10_SPEED * (speed / 10);
+  // Amuleto da Fúria: +5%.
+  return DOUBLE_ATTACK_BASE + DOUBLE_ATTACK_BONUS_PER_10_SPEED * (speed / 10) + equippedTotal(a.equipment, 'doubleAttack');
 }
 
 /** Ordem de ação: maior Velocidade primeiro; empate é decidido no sorteio. */
@@ -86,6 +87,11 @@ export type CombatEvent = {
   resourceSpent: number;
   exhausted: boolean;
   targetDefeated: boolean;
+  /** Vida que o atacante recuperou (Colar do Sangue). */
+  healed: number;
+  /** Dano que o atacante levou de volta (Pingente de Espinhos do alvo). */
+  thornsDamage: number;
+  attackerDefeated: boolean;
 };
 
 export type CombatResult = {
@@ -117,6 +123,13 @@ export function performAction(attacker: Fighter, target: Fighter, round: number,
   const perHit = damageAfterArmor(attackDamage(a) * (exhausted ? EXHAUSTED_DAMAGE_MULTIPLIER : 1), target.adventurer);
   const damage = Math.round(perHit * hits);
   target.health = Math.max(0, target.health - damage);
+  // Colar do Sangue: recupera Vida a cada golpe que acerta (sem passar do máximo).
+  const before = attacker.health;
+  attacker.health = Math.min(Math.max(maxHealth(a), before), before + equippedTotal(a.equipment, 'lifeOnHit') * hits);
+  const healed = attacker.health - before;
+  // Pingente de Espinhos do alvo: devolve dano a cada golpe recebido.
+  const thornsDamage = Math.min(attacker.health, equippedTotal(target.adventurer.equipment, 'thorns') * hits);
+  attacker.health -= thornsDamage;
   return {
     round,
     attacker: a.name,
@@ -126,6 +139,9 @@ export function performAction(attacker: Fighter, target: Fighter, round: number,
     resourceSpent: cost,
     exhausted,
     targetDefeated: target.health === 0,
+    healed,
+    thornsDamage,
+    attackerDefeated: attacker.health === 0,
   };
 }
 
