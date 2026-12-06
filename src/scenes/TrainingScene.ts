@@ -61,6 +61,10 @@ export class TrainingScene extends Phaser.Scene {
     this.add.text(px - 185, t + 160, 'Status base (sem itens e buffs)', FONT.small).setOrigin(0, 0.5);
 
     const act = a.activity;
+    if (act?.kind === 'missao') {
+      this.add.text(px, t + 250, `${a.name} está em missão.\n${activityLabel(a)}`, { ...FONT.body, align: 'center' }).setOrigin(0.5);
+      return;
+    }
     if (act?.kind === 'labirinto') {
       this.add.text(px, t + 250, `${a.name} está no Labirinto.\nRetire-o de lá para treinar.`, { ...FONT.body, align: 'center' }).setOrigin(0.5);
       return;

@@ -51,7 +51,7 @@ export class DuelsScene extends Phaser.Scene {
     const toggle = (id: string) => {
       const i = team.indexOf(id);
       const busy = guild.adventurers.find((x) => x.id === id)?.activity;
-      if (i < 0 && busy) return toast(this, 'Este aventureiro está ocupado (Campo de Treino ou Labirinto).', COLORS.danger);
+      if (i < 0 && busy) return toast(this, 'Este aventureiro está ocupado (treino, Labirinto ou missão).', COLORS.danger);
       if (i >= 0) team.splice(i, 1);
       else if (size === 1) team.splice(0, team.length, id); // no 1x1, clicar em outro troca o duelista
       else if (team.length >= size) return toast(this, `O time já tem ${size} aventureiros. Tire um antes.`, COLORS.danger);

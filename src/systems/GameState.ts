@@ -8,7 +8,8 @@ import {
 } from '../data/activities';
 import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
-import { addHeldItem, addHistory, type AdventurerData } from './Adventurer';
+import { addExperience, addHeldItem, addHistory, type AdventurerData } from './Adventurer';
+import { canTakeMission, CONSUMABLES, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_TITLES, missionOddsFor, type MissionRank } from '../data/missions';
 import { generateCandidates } from './AdventurerGenerator';
 import { gameDayIndex } from './GameClock';
 
@@ -35,6 +36,19 @@ export type InventoryItem = { id: string; name: string; quantity: number };
 /** Candidatos do Recrutamento do dia `day` (dia do jogo, 0 = fundação). */
 export type RecruitmentData = { day: number; candidates: AdventurerData[] };
 
+/** Uma missão do quadro do dia. */
+export type MissionData = {
+  id: string;
+  rank: MissionRank;
+  title: string;
+  /** aberta = ninguém pegou; andamento = um aventureiro está nela; concluida = já foi feita hoje. */
+  status: 'aberta' | 'andamento' | 'concluida';
+  adventurerId?: string;
+};
+
+/** Recompensa sorteada ao concluir uma missão. */
+export type MissionReward = { gold: number; prestige: number; xp: number; consumables: string[]; items: string[]; promoted: string[] };
+
 /** Mensagem do Correio. */
 export type MailMessage = { id: string; from: string; to: string; subject: string; body: string; at: number; read: boolean };
 
@@ -47,6 +61,8 @@ export type SaveData = {
   /** Quando a guilda foi fundada (ms). É o "Dia 01, Ano 01" do calendário do jogo. */
   foundedAt: number;
   recruitment?: RecruitmentData;
+  /** Quadro de missões do dia `day` (dia do jogo). */
+  missions?: { day: number; list: MissionData[] };
   /** Correio: mensagens recebidas e enviadas. */
   mail?: { inbox: MailMessage[]; sent: MailMessage[] };
 };
@@ -328,6 +344,86 @@ export class GameState {
     return { gold, items };
   }
 
+  // ---------- Missões ----------
+
+  /**
+   * Missões de hoje. Na virada do dia (meia-noite de Brasília) o quadro é trocado.
+   * A quantidade vem do Quadro de Missões (5 no nível 1); se ele for melhorado no meio do dia,
+   * as missões que faltam aparecem na hora.
+   */
+  getMissions(now = Date.now()): MissionData[] {
+    const day = gameDayIndex(this.data.foundedAt, now);
+    if (this.data.missions?.day !== day) this.data.missions = { day, list: [] };
+    const list = this.data.missions.list;
+    if (list.length < this.missionSlots) {
+      while (list.length < this.missionSlots) list.push(rollMission(this.guild.prestige));
+      list.sort((a, b) => MISSION_RANK_ORDER.indexOf(a.rank) - MISSION_RANK_ORDER.indexOf(b.rank));
+      this.save();
+    }
+    return list;
+  }
+
+  /** Manda um aventureiro para uma missão de hoje. */
+  startMission(missionId: string, adventurerId: string, now = Date.now()): string | null {
+    const m = this.getMissions(now).find((x) => x.id === missionId);
+    if (!m || m.status !== 'aberta') return 'Esta missão não está mais disponível.';
+    const a = this.adventurer(adventurerId);
+    if (!a) return 'Aventureiro não encontrado.';
+    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+    if (!canTakeMission(a.rank, m.rank)) return `${a.name} é rank ${a.rank} e não pode fazer missão rank ${m.rank}.`;
+    const rules = MISSION_RULES[m.rank];
+    const error = this.spendEnergy(rules.energy);
+    if (error) return error;
+    m.status = 'andamento';
+    m.adventurerId = a.id;
+    a.activity = { kind: 'missao', missionId: m.id, rank: m.rank, title: m.title, since: now, until: now + rules.durationMs };
+    addHistory(a, 'missao', `Partiu para a missão rank ${m.rank}: ${m.title}`, now);
+    this.save();
+    return null;
+  }
+
+  /** Conclui uma missão que já terminou e entrega as recompensas. */
+  finishMission(adventurerId: string, now = Date.now()): MissionReward | string {
+    const a = this.adventurer(adventurerId);
+    const act = a?.activity;
+    if (!a || act?.kind !== 'missao') return 'Este aventureiro não está em missão.';
+    if (now < act.until) return 'A missão ainda não terminou.';
+    const r = MISSION_RULES[act.rank];
+    const reward: MissionReward = {
+      gold: randInt(r.gold[0], r.gold[1]),
+      prestige: randInt(r.prestige[0], r.prestige[1]),
+      xp: r.xp,
+      consumables: [],
+      items: [],
+      promoted: [],
+    };
+    let roll = Math.random();
+    for (const c of r.consumables) {
+      if (roll < c.chance) {
+        for (let i = 0; i < c.count; i++) reward.consumables.push(pick(CONSUMABLES));
+        break;
+      }
+      roll -= c.chance;
+    }
+    for (const drop of r.items) if (Math.random() < drop.chance) reward.items.push(`${pick(MISSION_ITEMS[drop.rank])} (${drop.rank})`);
+    this.guild.gold += reward.gold;
+    this.guild.prestige += reward.prestige;
+    [...reward.consumables, ...reward.items].forEach((name) => addHeldItem(a, name));
+    const loot = reward.consumables.length + reward.items.length;
+    addHistory(
+      a,
+      'missao',
+      `Concluiu a missão rank ${act.rank}: ${act.title} (+${reward.gold} de ouro, +${reward.prestige} de prestígio${loot ? `, ${loot} ${loot === 1 ? 'item' : 'itens'}` : ''})`,
+      now,
+    );
+    delete a.activity;
+    reward.promoted = addExperience(a, reward.xp);
+    const m = this.data.missions?.list.find((x) => x.id === act.missionId);
+    if (m) m.status = 'concluida';
+    this.save();
+    return reward;
+  }
+
   // ---------- Correio ----------
 
   get mail() {
@@ -401,6 +497,7 @@ export function activityLabel(a: AdventurerData, now = Date.now()): string {
   const act = a.activity;
   if (!act) return 'Livre';
   if (act.kind === 'labirinto') return `No Labirinto há ${formatDuration(now - act.since)}`;
+  if (act.kind === 'missao') return now >= act.until ? `Missão ${act.rank} concluída` : `Em missão ${act.rank} · falta ${formatDuration(act.until - now)}`;
   if (now >= act.until) return `Treino de ${STAT_LABELS[act.stat]} pronto`;
   return `Treinando ${STAT_LABELS[act.stat]} · falta ${formatDuration(act.until - now)}`;
 }
@@ -414,4 +511,22 @@ export function formatDuration(ms: number): string {
   if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${String(m).padStart(2, '0')}min`;
   return `${m}min`;
+}
+
+const MISSION_RANK_ORDER: MissionRank[] = ['D', 'C', 'B', 'A', 'S'];
+const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+
+/** Sorteia uma missão para o quadro, com o rank pelas chances do prestígio da guilda. */
+function rollMission(prestige: number): MissionData {
+  const odds = missionOddsFor(prestige);
+  const total = Object.values(odds).reduce((s, v) => s + (v ?? 0), 0);
+  let roll = Math.random() * total;
+  let rank: MissionRank = 'D';
+  for (const [r, chance] of Object.entries(odds) as [MissionRank, number][]) {
+    rank = r;
+    if (roll < chance) break;
+    roll -= chance;
+  }
+  return { id: crypto.randomUUID(), rank, title: `${pick(MISSION_TITLES[rank])} ${pick(MISSION_PLACES)}`, status: 'aberta' };
 }
