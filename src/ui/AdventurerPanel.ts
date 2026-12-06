@@ -99,8 +99,17 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
 
   const items = a.items ?? [];
   const bag = items.length ? items.map((it) => `${it.name}${it.quantity > 1 ? ` ×${it.quantity}` : ''}`).join(', ') : 'nada';
-  layer.add(scene.add.text(colX, top + 262, `Na bolsa: ${bag}`, { ...FONT.small, color: css(COLORS.text), lineSpacing: 2, wordWrap: { width: colW } })
+  layer.add(scene.add.text(colX, top + 262, `Na bolsa: ${bag}`, { ...FONT.small, color: css(COLORS.text), lineSpacing: 2, wordWrap: { width: member && items.length ? colW - 130 : colW } })
     .setOrigin(0, 0).setMaxLines(2));
+  if (member && items.length) {
+    // Leva o loot da bolsa para o inventário da guilda, onde dá para equipar e usar.
+    layer.add(new Button(scene, colX + colW - 60, top + 272, 'Guardar', () => {
+      const result = state!.stashBag(a.id);
+      if (typeof result === 'string') return toast(scene, result, COLORS.danger);
+      reopen();
+      toast(scene, `${result} ${result === 1 ? 'item guardado' : 'itens guardados'} no inventário da guilda.`);
+    }, { width: 120, height: 30, fontSize: 14 }));
+  }
 
   layer.add(scene.add.text(colX, top + 330, 'Histórico de aventuras', { ...FONT.heading, fontSize: '22px' }).setOrigin(0, 0.5));
   const history = [...(a.history ?? [])].reverse(); // mais recente primeiro

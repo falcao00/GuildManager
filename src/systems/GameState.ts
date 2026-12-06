@@ -446,6 +446,27 @@ export class GameState {
     return null;
   }
 
+  /**
+   * Guarda no inventário da guilda o loot que o aventureiro carrega na bolsa (até o Arsenal encher).
+   * Retorna quantos itens foram guardados, ou uma mensagem de erro.
+   */
+  stashBag(adventurerId: string): number | string {
+    const a = this.adventurer(adventurerId);
+    if (!a) return 'Aventureiro não encontrado.';
+    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+    let moved = 0;
+    for (const it of [...(a.items ?? [])]) {
+      while (it.quantity > 0 && !this.addToInventory(it.name)) {
+        it.quantity -= 1;
+        moved += 1;
+      }
+    }
+    a.items = (a.items ?? []).filter((it) => it.quantity > 0);
+    this.save();
+    if (!moved && a.items.length) return 'O inventário da guilda está cheio.';
+    return moved;
+  }
+
   /** Consumíveis do inventário da guilda. */
   get consumables() {
     return this.inventory.filter((it) => itemInfo(it.name)?.consumable);

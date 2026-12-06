@@ -207,21 +207,21 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
   return `${CLASSES[classId].name} só usa armadura ${allowed}.`;
 }
 
-/** Itens de teste para os botões de debug do Inventário (só no npm run dev). Dois grupos para caber nos 16 espaços. */
+/** Equipamentos rank D com regras (nomes como aparecem no jogo). Usados no loot das missões rank D. */
+export const RANK_D_WEAPONS = [
+  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples', 'Varinha complexa', 'Escudo grande',
+];
+export const RANK_D_JEWELRY = [
+  'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira', 'Anel de Âmbar', 'Anel de Mox',
+  'Amuleto da Fúria', 'Colar do Sangue', 'Pingente de Espinhos', 'Colar do Herói', 'Medalhão do Mercador',
+];
+export const RANK_D_EQUIPMENT = [...RANK_D_WEAPONS, ...RANK_D_JEWELRY];
+/** Consumíveis rank D. Usados no loot de todas as missões. */
+export const RANK_D_CONSUMABLES = ['Poção de Vida', 'Poção de Stamina', 'Poção de Mana', 'Tônico da Força', 'Elixir da Agilidade', 'Chá do Sábio'];
+
+/** Itens de teste para os botões de debug do Inventário (só no npm run dev). Três grupos para caber nos 16 espaços. */
 export const DEBUG_EQUIPMENT: { label: string; items: string[] }[] = [
-  {
-    label: 'armas',
-    items: ['Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples', 'Varinha complexa', 'Escudo grande'],
-  },
-  {
-    label: 'joias',
-    items: [
-      'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira', 'Anel de Âmbar', 'Anel de Mox',
-      'Amuleto da Fúria', 'Colar do Sangue', 'Pingente de Espinhos', 'Colar do Herói', 'Medalhão do Mercador',
-    ],
-  },
-  {
-    label: 'consumíveis',
-    items: ['Poção de Vida', 'Poção de Stamina', 'Poção de Mana', 'Tônico da Força', 'Elixir da Agilidade', 'Chá do Sábio'],
-  },
+  { label: 'armas', items: RANK_D_WEAPONS },
+  { label: 'joias', items: RANK_D_JEWELRY },
+  { label: 'consumíveis', items: RANK_D_CONSUMABLES },
 ];
