@@ -80,15 +80,16 @@ export function armorWeight(name: string): ArmorWeight | null {
 // ---------- Armas e escudos (regras do usuário, 2026-12-06) ----------
 
 /** Dados de um item conhecido. damage = dano a mais por golpe; reduction = dano a menos em cada golpe recebido. */
-export type ItemInfo = { rank: Rank; damage?: number; reduction?: number; onlyClasses?: ClassId[]; shield?: boolean };
+export type ItemInfo = { rank: Rank; damage?: number; reduction?: number; shield?: boolean };
 
 /** Itens com regras definidas, pelo nome em minúsculas. Todos são rank D por enquanto. */
 export const ITEM_CATALOG: Record<string, ItemInfo> = {
   'espada curta': { rank: 'D', damage: 1 },
   'espada longa': { rank: 'D', damage: 2 },
   'maça': { rank: 'D', damage: 2 },
-  'varinha simples': { rank: 'D', damage: 1, onlyClasses: ['mago'] },
-  'varinha complexa': { rank: 'D', damage: 2, onlyClasses: ['mago'] },
+  'varinha simples': { rank: 'D', damage: 1 },
+  'varinha complexa': { rank: 'D', damage: 2 },
+  'adaga': { rank: 'D', damage: 1 },
   'escudo grande': { rank: 'D', reduction: 2, shield: true },
   'armadura leve': { rank: 'D' },
   'armadura média': { rank: 'D' },
@@ -97,13 +98,46 @@ export const ITEM_CATALOG: Record<string, ItemInfo> = {
 
 export const itemInfo = (name: string): ItemInfo | undefined => ITEM_CATALOG[name.toLowerCase()];
 
+/** Tipos de item de mão, para saber que classe pode usar. */
+export type WeaponKind = 'espadaCurta' | 'espadaLonga' | 'maca' | 'varinha' | 'adaga' | 'escudo';
+
+/** Tipo pelo nome (a ordem importa: "espada curta" antes de "espada"). */
+const WEAPON_KIND_WORDS: [WeaponKind, string[]][] = [
+  ['espadaCurta', ['espada curta']],
+  ['espadaLonga', ['espada']],
+  ['maca', ['maça']],
+  ['varinha', ['varinha']],
+  ['adaga', ['adaga', 'punhal']],
+  ['escudo', ['escudo']],
+];
+
+export function weaponKind(name: string): WeaponKind | null {
+  const n = name.toLowerCase();
+  return WEAPON_KIND_WORDS.find(([, words]) => words.some((w) => n.includes(w)))?.[0] ?? null;
+}
+
+/**
+ * O que cada classe pode usar nas mãos (regras do usuário, 2026-12-06): Guerreiro espadas (1 ou 2) ou
+ * espada + escudo; Clérigo maça e escudo; Ladino espada curta (1 ou 2); Mago só varinhas.
+ * Adaga: Ladino (padrão escolhido por Claude, o usuário pode mudar).
+ */
+export const CLASS_WEAPONS: Record<ClassId, { kinds: WeaponKind[]; label: string }> = {
+  guerreiro: { kinds: ['espadaCurta', 'espadaLonga', 'escudo'], label: 'espadas e escudo' },
+  clerigo: { kinds: ['maca', 'escudo'], label: 'maça e escudo' },
+  ladino: { kinds: ['espadaCurta', 'adaga'], label: 'espada curta e adaga' },
+  mago: { kinds: ['varinha'], label: 'varinhas' },
+};
+
 /** Escudos ocupam uma mão; só dá para usar um. */
 export const isShield = (name: string) => itemInfo(name)?.shield ?? name.toLowerCase().includes('escudo');
 
 /** Por que a classe não pode equipar o item, ou null se pode. */
 export function cannotEquipReason(classId: ClassId, name: string): string | null {
-  const only = itemInfo(name)?.onlyClasses;
-  if (only && !only.includes(classId)) return `Só ${only.map((c) => CLASSES[c].name).join(' e ')} pode usar ${name}.`;
+  if (equipmentCategory(name) === 'hand') {
+    const kind = weaponKind(name);
+    if (!kind) return 'Nenhuma classe usa este item por enquanto.';
+    if (!CLASS_WEAPONS[classId].kinds.includes(kind)) return `${CLASSES[classId].name} só usa ${CLASS_WEAPONS[classId].label}.`;
+  }
   const weight = armorWeight(name);
   if (!weight || CLASS_ARMOR[classId].includes(weight)) return null;
   const allowed = CLASS_ARMOR[classId].map((w) => ARMOR_WEIGHT_LABELS[w].toLowerCase()).join(' e ');
@@ -112,6 +146,6 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
 
 /** Itens de teste para o botão de debug do Inventário (só no npm run dev). */
 export const DEBUG_EQUIPMENT = [
-  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Varinha simples',
+  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples',
   'Varinha complexa', 'Escudo grande', 'Anel de cobre', 'Colar de dentes',
 ];
