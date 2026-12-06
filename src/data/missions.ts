@@ -1,6 +1,7 @@
 /**
- * Regras das Missões (do usuário, 2026-12). Ouro, prestígio e loot são do usuário;
- * energia, duração, XP, o ouro da missão S e as listas de itens são padrões e podem mudar.
+ * Regras das Missões (do usuário, 2026-12). Ouro, prestígio, loot, duração de 20 min a 8 h e
+ * grupos de 1 a 3 aventureiros são do usuário; as faixas de energia, de duração por tamanho de grupo,
+ * XP, o ouro da missão S e as listas de itens são padrões e podem mudar.
  */
 import type { Rank } from './adventurers';
 
@@ -18,12 +19,38 @@ export type MissionRankDef = {
   prestige: [number, number];
   consumables: ConsumableOdds;
   items: ItemDrop[];
-  energy: number;
-  durationMs: number;
+  /** Energia da missão mais curta e da mais longa deste rank (cresce com o tempo). */
+  energy: [number, number];
+  /** XP que cada aventureiro do grupo ganha. */
   xp: number;
 };
 
-const H = 60 * 60 * 1000;
+const MIN = 60 * 1000;
+const H = 60 * MIN;
+
+/** Missão mais curta e mais longa (qualquer rank). O ouro e a energia crescem entre esses dois tempos. */
+export const MISSION_MIN_MS = 20 * MIN;
+export const MISSION_MAX_MS = 8 * H;
+/** Durações arredondadas para múltiplos de 10 min. */
+export const MISSION_STEP_MS = 10 * MIN;
+
+/**
+ * Quantos aventureiros a missão pede e a faixa de duração de cada tamanho de grupo:
+ * missão solo é curta, missão de 3 é longa. Chance (0 a 1) de cada tamanho aparecer.
+ */
+export const PARTY_RULES: { size: 1 | 2 | 3; chance: number; duration: [number, number] }[] = [
+  { size: 1, chance: 0.5, duration: [20 * MIN, 3 * H] },
+  { size: 2, chance: 0.3, duration: [1 * H, 5 * H] },
+  { size: 3, chance: 0.2, duration: [2 * H, 8 * H] },
+];
+
+/** 0 na missão mais curta, 1 na mais longa. */
+export const durationFactor = (ms: number) => Math.max(0, Math.min(1, (ms - MISSION_MIN_MS) / (MISSION_MAX_MS - MISSION_MIN_MS)));
+const lerp = (range: [number, number], t: number) => Math.round(range[0] + (range[1] - range[0]) * t);
+/** Ouro da missão: dentro da faixa do rank, maior quanto mais longa. */
+export const missionGold = (rank: MissionRank, ms: number) => lerp(MISSION_RULES[rank].gold, durationFactor(ms));
+/** Energia da missão: dentro da faixa do rank, maior quanto mais longa. */
+export const missionEnergy = (rank: MissionRank, ms: number) => lerp(MISSION_RULES[rank].energy, durationFactor(ms));
 
 export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
   D: {
@@ -31,8 +58,7 @@ export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
     prestige: [0, 100],
     consumables: [{ count: 1, chance: 1 }],
     items: [{ rank: 'D', chance: 0.4 }],
-    energy: 10,
-    durationMs: 1 * H,
+    energy: [5, 20],
     xp: 20,
   },
   C: {
@@ -43,8 +69,7 @@ export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
       { rank: 'C', chance: 0.3 },
       { rank: 'D', chance: 0.7 },
     ],
-    energy: 15,
-    durationMs: 2 * H,
+    energy: [8, 25],
     xp: 50,
   },
   B: {
@@ -59,8 +84,7 @@ export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
       { rank: 'C', chance: 0.6 },
       { rank: 'B', chance: 0.4 },
     ],
-    energy: 20,
-    durationMs: 4 * H,
+    energy: [10, 30],
     xp: 120,
   },
   A: {
@@ -74,8 +98,7 @@ export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
       { rank: 'B', chance: 0.6 },
       { rank: 'A', chance: 0.3 },
     ],
-    energy: 25,
-    durationMs: 6 * H,
+    energy: [12, 35],
     xp: 300,
   },
   S: {
@@ -86,8 +109,7 @@ export const MISSION_RULES: Record<MissionRank, MissionRankDef> = {
       { rank: 'A', chance: 0.6 },
       { rank: 'S', chance: 0.3 },
     ],
-    energy: 30,
-    durationMs: 8 * H,
+    energy: [15, 40],
     xp: 700,
   },
 };

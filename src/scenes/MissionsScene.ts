@@ -1,25 +1,28 @@
 import * as Phaser from 'phaser';
 import { CLASSES } from '../data/adventurers';
-import { canTakeMission, MISSION_RULES, type MissionRank } from '../data/missions';
-import { activityLabel, formatDuration, GameState, type MissionData } from '../systems/GameState';
+import { canTakeMission, MISSION_RULES } from '../data/missions';
+import { formatDuration, GameState, type MissionData } from '../systems/GameState';
 import { msUntilNextDay } from '../systems/GameClock';
 import { Button } from '../ui/Button';
 import { toast } from '../ui/Dialog';
 import { screenLayout } from '../ui/ScreenLayout';
 import { COLORS, FONT, css } from '../ui/theme';
 
-type SceneData = { page?: number; selected?: string; pickPage?: number; pickedId?: string };
+type SceneData = { page?: number; selected?: string; pickPage?: number; picked?: string[] };
 
 /** Uma linha da lista: missão de hoje ou missão de um dia anterior que ainda não foi concluída. */
-type Row = { id: string; rank: MissionRank; title: string; status: MissionData['status']; adventurerId?: string; old?: boolean };
+type Row = Omit<MissionData, 'partySize' | 'durationMs' | 'gold' | 'energy'> &
+  Partial<Pick<MissionData, 'partySize' | 'durationMs' | 'gold' | 'energy'>> & { old?: boolean };
 
 const ROWS_PER_PAGE = 7;
 const PICKS_PER_PAGE = 4;
 
+const partyLabel = (n?: number) => (n === undefined ? '' : n === 1 ? 'Solo' : `Grupo de ${n}`);
+
 /**
- * Missões: o quadro do dia troca à meia-noite (Brasília). Cada missão é feita por um aventureiro
- * de rank igual ou maior que o dela, custa energia e leva um tempo real; ao concluir, rende ouro,
- * prestígio, XP, consumíveis e itens.
+ * Missões: o quadro do dia troca à meia-noite (Brasília). Cada missão pede de 1 a 3 aventureiros
+ * de rank igual ou maior que o dela, dura de 20 min a 8 h e custa energia; quanto mais longa, mais
+ * ouro e mais energia. Ao concluir, rende ouro, prestígio e, para cada membro, XP, consumíveis e itens.
  */
 export class MissionsScene extends Phaser.Scene {
   private d: SceneData = {};
@@ -41,7 +44,17 @@ export class MissionsScene extends Phaser.Scene {
     for (const a of state.guild.adventurers) {
       const act = a.activity;
       if (act?.kind === 'missao' && !rows.some((r) => r.id === act.missionId))
-        rows.push({ id: act.missionId, rank: act.rank, title: act.title, status: 'andamento', adventurerId: a.id, old: true });
+        rows.push({
+          id: act.missionId,
+          rank: act.rank,
+          title: act.title,
+          status: 'andamento',
+          adventurerIds: act.partyIds ?? [a.id],
+          gold: act.gold,
+          partySize: act.partyIds?.length,
+          durationMs: act.until - act.since,
+          old: true,
+        });
     }
 
     // ---------- Lista de missões ----------
@@ -58,9 +71,13 @@ export class MissionsScene extends Phaser.Scene {
         .rectangle(lx + lw / 2, y, lw, 50, selected ? COLORS.panelLight : COLORS.panel)
         .setStrokeStyle(2, COLORS.gold, selected ? 1 : 0.2)
         .setInteractive({ useHandCursor: true })
-        .on('pointerup', () => restart({ selected: r.id, pickPage: 0, pickedId: undefined }));
+        .on('pointerup', () => restart({ selected: r.id, pickPage: 0, picked: [] }));
       this.add.text(lx + 30, y, r.rank, { ...FONT.heading, color: css(done ? COLORS.muted : COLORS.gold) }).setOrigin(0.5);
-      this.add.text(lx + 60, y, r.title, { ...FONT.body, fontSize: '16px', color: css(done ? COLORS.muted : COLORS.text) }).setOrigin(0, 0.5);
+      this.add.text(lx + 60, y - 10, r.title, { ...FONT.body, fontSize: '16px', color: css(done ? COLORS.muted : COLORS.text) }).setOrigin(0, 0.5);
+      const info = [partyLabel(r.partySize), r.durationMs !== undefined ? formatDuration(r.durationMs) : '', r.gold !== undefined ? `${r.gold} de ouro` : '']
+        .filter(Boolean)
+        .join(' · ');
+      this.add.text(lx + 60, y + 12, info, { ...FONT.small, fontSize: '13px' }).setOrigin(0, 0.5);
       this.add
         .text(lx + lw - 14, y, this.rowStatus(r), { ...FONT.small, fontSize: '13px', color: css(r.status === 'andamento' ? COLORS.gold : COLORS.muted) })
         .setOrigin(1, 0.5);
@@ -87,99 +104,115 @@ export class MissionsScene extends Phaser.Scene {
         .setOrigin(0.5);
       return;
     }
-    const rules = MISSION_RULES[row.rank];
-    this.add.text(px, t + 28, `Missão rank ${row.rank}`, FONT.heading).setOrigin(0.5);
-    this.add.text(px, t + 62, row.title, { ...FONT.body, align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5);
+    this.add.text(px, t + 26, `Missão rank ${row.rank}`, FONT.heading).setOrigin(0.5);
+    this.add.text(px, t + 58, row.title, { ...FONT.body, align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5);
     this.add
-      .text(px - pw / 2 + 24, t + 92, this.rewardText(row.rank), { ...FONT.small, fontSize: '14px', lineSpacing: 4, wordWrap: { width: pw - 48 } })
+      .text(px - pw / 2 + 24, t + 82, this.detailText(row), { ...FONT.small, fontSize: '14px', lineSpacing: 3, wordWrap: { width: pw - 48 } })
       .setOrigin(0, 0);
 
-    const body = t + 225;
+    const body = t + 250;
     if (row.status === 'concluida') {
       this.add.text(px, body + 80, 'Missão concluída hoje.', FONT.body).setOrigin(0.5);
       return;
     }
     if (row.status === 'andamento') {
-      const a = row.adventurerId ? state.adventurer(row.adventurerId) : undefined;
-      if (!a || a.activity?.kind !== 'missao') return;
-      const act = a.activity;
-      this.add.text(px, body + 30, `${a.name} (${a.rank}) está nesta missão.`, FONT.body).setOrigin(0.5);
-      const status = this.add.text(px, body + 70, '', FONT.body).setOrigin(0.5);
+      const party = (row.adventurerIds ?? []).map((id) => state.adventurer(id)).filter((a) => a?.activity?.kind === 'missao');
+      const lead = party[0];
+      if (!lead || lead.activity?.kind !== 'missao') return;
+      const act = lead.activity;
+      this.add
+        .text(px, body + 20, `Em missão: ${party.map((a) => `${a!.name} (${a!.rank})`).join(', ')}`, { ...FONT.body, fontSize: '16px', align: 'center', wordWrap: { width: pw - 40 } })
+        .setOrigin(0.5);
+      const status = this.add.text(px, body + 65, '', FONT.body).setOrigin(0.5);
       const refresh = () => status.setText(Date.now() >= act.until ? 'Missão terminada!' : `Falta ${formatDuration(act.until - Date.now())}`);
       refresh();
       this.time.addEvent({ delay: 30_000, loop: true, callback: refresh });
       if (Date.now() >= act.until) {
-        new Button(this, px, body + 140, 'Concluir missão', () => {
-          const result = state.finishMission(a.id);
+        new Button(this, px, body + 130, 'Concluir missão', () => {
+          const result = state.finishMission(lead.id);
           if (typeof result === 'string') return toast(this, result, COLORS.danger);
-          const loot = [...result.consumables, ...result.items];
-          const rank = result.promoted.length ? ` Subiu para o rank ${result.promoted[result.promoted.length - 1]}!` : '';
-          toast(this, `+${result.gold} ouro, +${result.prestige} prestígio${loot.length ? `, ${loot.join(', ')}` : ''}.${rank}`, COLORS.gold);
+          const loot = result.members.reduce((n, m) => n + m.consumables.length + m.items.length, 0);
+          const ups = result.members.filter((m) => m.promoted.length).map((m) => `${m.name} subiu para ${m.promoted[m.promoted.length - 1]}`);
+          toast(
+            this,
+            `+${result.gold} ouro, +${result.prestige} prestígio, ${loot} ${loot === 1 ? 'item' : 'itens'} de loot.${ups.length ? ' ' + ups.join(', ') + '!' : ''}`,
+            COLORS.gold,
+          );
           this.time.delayedCall(2500, () => restart());
         }, { width: 300, primary: true });
+        this.add.text(px, body + 175, 'O loot fica com quem foi (veja no painel do aventureiro).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
       }
       return;
     }
 
-    // Aberta: escolher quem vai.
+    // Aberta: escolher o grupo.
+    const size = row.partySize ?? 1;
     const eligible = state.guild.adventurers.filter((a) => !a.activity && canTakeMission(a.rank, row.rank));
-    const higherBusy = state.guild.adventurers.filter((a) => a.activity && canTakeMission(a.rank, row.rank)).length;
-    if (!eligible.length) {
-      const msg = higherBusy
-        ? `Quem pode fazer esta missão está ocupado.\n(${state.guild.adventurers.filter((a) => a.activity && canTakeMission(a.rank, row.rank)).map((a) => `${a.name}: ${activityLabel(a)}`).join('\n')})`
-        : `Nenhum aventureiro rank ${row.rank} ou acima na guilda.`;
+    const busy = state.guild.adventurers.filter((a) => a.activity && canTakeMission(a.rank, row.rank));
+    if (eligible.length < size) {
+      const msg = !eligible.length && !busy.length
+        ? `Nenhum aventureiro rank ${row.rank} ou acima na guilda.`
+        : `Esta missão pede ${size} aventureiros rank ${row.rank} ou acima livres.\nLivres agora: ${eligible.length}.${busy.length ? `\nOcupados: ${busy.map((a) => a.name).join(', ')}` : ''}`;
       this.add.text(px, body + 80, msg, { ...FONT.small, align: 'center', wordWrap: { width: pw - 40 } }).setOrigin(0.5);
       return;
     }
-    this.add.text(px, body + 5, 'Quem vai?', { ...FONT.small, color: css(COLORS.gold) }).setOrigin(0.5);
+    const picked = (this.d.picked ?? []).filter((id) => eligible.some((a) => a.id === id));
+    this.add.text(px, body - 5, `Quem vai? (${picked.length}/${size})`, { ...FONT.small, color: css(COLORS.gold) }).setOrigin(0.5);
+    const toggle = (id: string) => {
+      if (picked.includes(id)) return restart({ picked: picked.filter((x) => x !== id) });
+      if (size === 1) return restart({ picked: [id] });
+      if (picked.length >= size) return toast(this, `Esta missão leva ${size} aventureiros. Tire um antes.`, COLORS.danger);
+      restart({ picked: [...picked, id] });
+    };
     const pickPages = Math.ceil(eligible.length / PICKS_PER_PAGE);
     const pickPage = Math.min(this.d.pickPage ?? 0, pickPages - 1);
     eligible.slice(pickPage * PICKS_PER_PAGE, (pickPage + 1) * PICKS_PER_PAGE).forEach((a, i) => {
-      new Button(this, px, body + 40 + i * 46, `${a.name}  ·  ${a.rank} ${CLASSES[a.classId].name}`, () => restart({ pickedId: a.id }), {
+      new Button(this, px, body + 28 + i * 44, `${a.name}  ·  ${a.rank} ${CLASSES[a.classId].name}`, () => toggle(a.id), {
         width: 360,
-        height: 40,
+        height: 38,
         fontSize: 16,
-      }).setSelected(a.id === this.d.pickedId);
+      }).setSelected(picked.includes(a.id));
     });
     if (pickPages > 1) {
-      const y = body + 40 + PICKS_PER_PAGE * 46 - 6;
-      new Button(this, px - 60, y, '◀', () => restart({ pickPage: (pickPage - 1 + pickPages) % pickPages }), { width: 40, height: 30 });
+      const y = body + 28 + PICKS_PER_PAGE * 44 - 8;
+      new Button(this, px - 60, y, '◀', () => restart({ pickPage: (pickPage - 1 + pickPages) % pickPages }), { width: 40, height: 28 });
       this.add.text(px, y, `${pickPage + 1} / ${pickPages}`, FONT.small).setOrigin(0.5);
-      new Button(this, px + 60, y, '▶', () => restart({ pickPage: (pickPage + 1) % pickPages }), { width: 40, height: 30 });
+      new Button(this, px + 60, y, '▶', () => restart({ pickPage: (pickPage + 1) % pickPages }), { width: 40, height: 28 });
     }
-    const picked = eligible.find((a) => a.id === this.d.pickedId);
-    new Button(this, px, t + ph - 36, `Enviar (${rules.energy} energia · ${formatDuration(rules.durationMs)})`, () => {
-      if (!picked) return toast(this, 'Escolha quem vai para a missão.', COLORS.danger);
-      const error = state.startMission(row.id, picked.id);
+    new Button(this, px, t + ph - 32, `Enviar (${row.energy ?? 0} energia)`, () => {
+      const error = state.startMission(row.id, picked);
       if (error) return toast(this, error, COLORS.danger);
-      toast(this, `${picked.name} partiu para a missão!`, COLORS.gold);
-      restart({ pickedId: undefined });
-    }, { width: 360, primary: true }).setEnabled(!!picked);
+      toast(this, `${picked.map((id) => state.adventurer(id)?.name).join(', ')} ${picked.length > 1 ? 'partiram' : 'partiu'} para a missão!`, COLORS.gold);
+      restart({ picked: [] });
+    }, { width: 360, primary: true }).setEnabled(picked.length === size);
   }
 
   private rowStatus(r: Row) {
     if (r.status === 'concluida') return 'Concluída';
-    if (r.status === 'aberta') return `${MISSION_RULES[r.rank].energy} energia · ${formatDuration(MISSION_RULES[r.rank].durationMs)}`;
-    const a = r.adventurerId ? GameState.get().adventurer(r.adventurerId) : undefined;
+    if (r.status === 'aberta') return `${r.energy} energia`;
+    const a = r.adventurerIds?.map((id) => GameState.get().adventurer(id)).find((x) => x?.activity?.kind === 'missao');
     const act = a?.activity;
-    const when = act?.kind === 'missao' ? (Date.now() >= act.until ? 'pronta' : `falta ${formatDuration(act.until - Date.now())}`) : '';
-    return `${r.old ? 'De outro dia · ' : ''}${a?.name ?? '?'} · ${when}`;
+    const when = act?.kind === 'missao' ? (Date.now() >= act.until ? 'Pronta!' : `Falta ${formatDuration(act.until - Date.now())}`) : '';
+    return `${r.old ? 'De outro dia · ' : ''}${when}`;
   }
 
-  private rewardText(rank: MissionRank) {
-    const r = MISSION_RULES[rank];
+  private detailText(row: Row) {
+    const r = MISSION_RULES[row.rank];
     const pct = (c: number) => `${Math.round(c * 100)}%`;
     const consumables =
       r.consumables.length === 1 && r.consumables[0].chance === 1
         ? `${r.consumables[0].count}`
         : r.consumables.map((c) => `${c.count} (${pct(c.chance)})`).join(', ');
-    const items = r.items.map((i) => `1 item rank ${i.rank} (${pct(i.chance)})`).join(', ');
+    const items = r.items.map((i) => `rank ${i.rank} (${pct(i.chance)})`).join(', ');
+    const size = row.partySize ?? 1;
     return [
-      `Ouro: ${r.gold[0]} a ${r.gold[1]}    Prestígio: ${r.prestige[0]} a ${r.prestige[1]}`,
-      `Consumíveis: ${consumables}`,
-      `Itens: ${items}`,
-      `Experiência: ${r.xp} XP    Custo: ${r.energy} energia · ${formatDuration(r.durationMs)}`,
-      `Aceita rank ${rank} ou acima`,
+      `${partyLabel(size)}${size > 1 ? ' aventureiros' : ': 1 aventureiro'}    Duração: ${row.durationMs !== undefined ? formatDuration(row.durationMs) : '?'}`,
+      `Ouro: ${row.gold ?? `${r.gold[0]} a ${r.gold[1]}`}    Prestígio: ${r.prestige[0]} a ${r.prestige[1]}`,
+      size > 1 ? `Cada um dos ${size} traz:` : 'Loot:',
+      `   Consumíveis: ${consumables}`,
+      `   Itens: ${items}`,
+      `   Experiência: ${r.xp} XP`,
+      `Aceita rank ${row.rank} ou acima. Mais longa = mais ouro e mais energia.`,
     ].join('\n');
   }
 }

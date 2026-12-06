@@ -9,7 +9,10 @@ import {
 import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
 import { addExperience, addHeldItem, addHistory, type AdventurerData } from './Adventurer';
-import { canTakeMission, CONSUMABLES, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_TITLES, missionOddsFor, type MissionRank } from '../data/missions';
+import {
+  canTakeMission, CONSUMABLES, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_STEP_MS, MISSION_TITLES,
+  missionEnergy, missionGold, missionOddsFor, PARTY_RULES, type MissionRank,
+} from '../data/missions';
 import { generateCandidates } from './AdventurerGenerator';
 import { gameDayIndex } from './GameClock';
 
@@ -41,13 +44,23 @@ export type MissionData = {
   id: string;
   rank: MissionRank;
   title: string;
-  /** aberta = ninguém pegou; andamento = um aventureiro está nela; concluida = já foi feita hoje. */
+  /** Quantos aventureiros a missão pede (1 a 3). */
+  partySize: number;
+  /** Duração em ms (20 min a 8 h). */
+  durationMs: number;
+  /** Ouro que a missão paga (cresce com a duração). */
+  gold: number;
+  /** Energia para mandar o grupo (cresce com a duração). */
+  energy: number;
+  /** aberta = ninguém pegou; andamento = um grupo está nela; concluida = já foi feita hoje. */
   status: 'aberta' | 'andamento' | 'concluida';
-  adventurerId?: string;
+  adventurerIds?: string[];
 };
 
+/** Loot que um aventureiro do grupo trouxe. */
+export type MemberLoot = { adventurerId: string; name: string; consumables: string[]; items: string[]; promoted: string[] };
 /** Recompensa sorteada ao concluir uma missão. */
-export type MissionReward = { gold: number; prestige: number; xp: number; consumables: string[]; items: string[]; promoted: string[] };
+export type MissionReward = { gold: number; prestige: number; xp: number; members: MemberLoot[] };
 
 /** Mensagem do Correio. */
 export type MailMessage = { id: string; from: string; to: string; subject: string; body: string; at: number; read: boolean };
@@ -354,70 +367,87 @@ export class GameState {
   getMissions(now = Date.now()): MissionData[] {
     const day = gameDayIndex(this.data.foundedAt, now);
     if (this.data.missions?.day !== day) this.data.missions = { day, list: [] };
-    const list = this.data.missions.list;
-    if (list.length < this.missionSlots) {
+    const board = this.data.missions;
+    // Quadros da versão anterior (sem duração/grupo): as missões ainda abertas são sorteadas de novo.
+    const before = board.list.length;
+    board.list = board.list.filter((m) => m.partySize || m.status !== 'aberta');
+    const list = board.list;
+    if (list.length < this.missionSlots || list.length !== before) {
       while (list.length < this.missionSlots) list.push(rollMission(this.guild.prestige));
-      list.sort((a, b) => MISSION_RANK_ORDER.indexOf(a.rank) - MISSION_RANK_ORDER.indexOf(b.rank));
+      list.sort((a, b) => MISSION_RANK_ORDER.indexOf(a.rank) - MISSION_RANK_ORDER.indexOf(b.rank) || a.durationMs - b.durationMs);
       this.save();
     }
     return list;
   }
 
-  /** Manda um aventureiro para uma missão de hoje. */
-  startMission(missionId: string, adventurerId: string, now = Date.now()): string | null {
+  /** Manda um grupo (do tamanho que a missão pede) para uma missão de hoje. */
+  startMission(missionId: string, adventurerIds: string[], now = Date.now()): string | null {
     const m = this.getMissions(now).find((x) => x.id === missionId);
     if (!m || m.status !== 'aberta') return 'Esta missão não está mais disponível.';
-    const a = this.adventurer(adventurerId);
-    if (!a) return 'Aventureiro não encontrado.';
-    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
-    if (!canTakeMission(a.rank, m.rank)) return `${a.name} é rank ${a.rank} e não pode fazer missão rank ${m.rank}.`;
-    const rules = MISSION_RULES[m.rank];
-    const error = this.spendEnergy(rules.energy);
+    const ids = [...new Set(adventurerIds)];
+    if (ids.length !== m.partySize)
+      return m.partySize === 1 ? 'Escolha 1 aventureiro.' : `Esta missão pede ${m.partySize} aventureiros.`;
+    const party: AdventurerData[] = [];
+    for (const id of ids) {
+      const a = this.adventurer(id);
+      if (!a) return 'Aventureiro não encontrado.';
+      if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+      if (!canTakeMission(a.rank, m.rank)) return `${a.name} é rank ${a.rank} e não pode fazer missão rank ${m.rank}.`;
+      party.push(a);
+    }
+    const error = this.spendEnergy(m.energy);
     if (error) return error;
     m.status = 'andamento';
-    m.adventurerId = a.id;
-    a.activity = { kind: 'missao', missionId: m.id, rank: m.rank, title: m.title, since: now, until: now + rules.durationMs };
-    addHistory(a, 'missao', `Partiu para a missão rank ${m.rank}: ${m.title}`, now);
+    m.adventurerIds = ids;
+    const names = party.map((a) => a.name).join(', ');
+    for (const a of party) {
+      a.activity = { kind: 'missao', missionId: m.id, rank: m.rank, title: m.title, gold: m.gold, partyIds: ids, since: now, until: now + m.durationMs };
+      addHistory(a, 'missao', `Partiu para a missão rank ${m.rank}: ${m.title}${party.length > 1 ? ` (grupo: ${names})` : ''}`, now);
+    }
     this.save();
     return null;
   }
 
-  /** Conclui uma missão que já terminou e entrega as recompensas. */
+  /** Conclui uma missão que já terminou (para o grupo todo) e entrega as recompensas. */
   finishMission(adventurerId: string, now = Date.now()): MissionReward | string {
-    const a = this.adventurer(adventurerId);
-    const act = a?.activity;
-    if (!a || act?.kind !== 'missao') return 'Este aventureiro não está em missão.';
+    const first = this.adventurer(adventurerId);
+    const act = first?.activity;
+    if (!first || act?.kind !== 'missao') return 'Este aventureiro não está em missão.';
     if (now < act.until) return 'A missão ainda não terminou.';
     const r = MISSION_RULES[act.rank];
+    const party = this.guild.adventurers.filter((a) => a.activity?.kind === 'missao' && a.activity.missionId === act.missionId);
     const reward: MissionReward = {
-      gold: randInt(r.gold[0], r.gold[1]),
+      gold: act.gold ?? randInt(r.gold[0], r.gold[1]),
       prestige: randInt(r.prestige[0], r.prestige[1]),
       xp: r.xp,
-      consumables: [],
-      items: [],
-      promoted: [],
+      members: [],
     };
-    let roll = Math.random();
-    for (const c of r.consumables) {
-      if (roll < c.chance) {
-        for (let i = 0; i < c.count; i++) reward.consumables.push(pick(CONSUMABLES));
-        break;
-      }
-      roll -= c.chance;
-    }
-    for (const drop of r.items) if (Math.random() < drop.chance) reward.items.push(`${pick(MISSION_ITEMS[drop.rank])} (${drop.rank})`);
     this.guild.gold += reward.gold;
     this.guild.prestige += reward.prestige;
-    [...reward.consumables, ...reward.items].forEach((name) => addHeldItem(a, name));
-    const loot = reward.consumables.length + reward.items.length;
-    addHistory(
-      a,
-      'missao',
-      `Concluiu a missão rank ${act.rank}: ${act.title} (+${reward.gold} de ouro, +${reward.prestige} de prestígio${loot ? `, ${loot} ${loot === 1 ? 'item' : 'itens'}` : ''})`,
-      now,
-    );
-    delete a.activity;
-    reward.promoted = addExperience(a, reward.xp);
+    // Cada aventureiro do grupo sorteia o próprio loot: missão de 3 rende 3 vezes mais loot.
+    for (const a of party) {
+      const loot: MemberLoot = { adventurerId: a.id, name: a.name, consumables: [], items: [], promoted: [] };
+      let roll = Math.random();
+      for (const c of r.consumables) {
+        if (roll < c.chance) {
+          for (let i = 0; i < c.count; i++) loot.consumables.push(pick(CONSUMABLES));
+          break;
+        }
+        roll -= c.chance;
+      }
+      for (const drop of r.items) if (Math.random() < drop.chance) loot.items.push(`${pick(MISSION_ITEMS[drop.rank])} (${drop.rank})`);
+      [...loot.consumables, ...loot.items].forEach((name) => addHeldItem(a, name));
+      const n = loot.consumables.length + loot.items.length;
+      addHistory(
+        a,
+        'missao',
+        `Concluiu a missão rank ${act.rank}: ${act.title} (guilda: +${reward.gold} de ouro, +${reward.prestige} de prestígio${n ? `; trouxe ${n} ${n === 1 ? 'item' : 'itens'}` : ''})`,
+        now,
+      );
+      delete a.activity;
+      loot.promoted = addExperience(a, reward.xp);
+      reward.members.push(loot);
+    }
     const m = this.data.missions?.list.find((x) => x.id === act.missionId);
     if (m) m.status = 'concluida';
     this.save();
@@ -517,16 +547,31 @@ const MISSION_RANK_ORDER: MissionRank[] = ['D', 'C', 'B', 'A', 'S'];
 const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
-/** Sorteia uma missão para o quadro, com o rank pelas chances do prestígio da guilda. */
+/** Sorteia uma missão para o quadro: rank pelas chances do prestígio, tamanho do grupo e duração. */
 function rollMission(prestige: number): MissionData {
-  const odds = missionOddsFor(prestige);
-  const total = Object.values(odds).reduce((s, v) => s + (v ?? 0), 0);
+  const rank = rollWeighted(Object.entries(missionOddsFor(prestige)) as [MissionRank, number][]);
+  const party = rollWeighted(PARTY_RULES.map((p) => [p, p.chance] as [(typeof PARTY_RULES)[number], number]));
+  const [lo, hi] = party.duration;
+  const steps = Math.round((hi - lo) / MISSION_STEP_MS);
+  const durationMs = lo + randInt(0, steps) * MISSION_STEP_MS;
+  return {
+    id: crypto.randomUUID(),
+    rank,
+    title: `${pick(MISSION_TITLES[rank])} ${pick(MISSION_PLACES)}`,
+    partySize: party.size,
+    durationMs,
+    gold: missionGold(rank, durationMs),
+    energy: missionEnergy(rank, durationMs),
+    status: 'aberta',
+  };
+}
+
+function rollWeighted<T>(entries: [T, number][]): T {
+  const total = entries.reduce((sum, [, w]) => sum + w, 0);
   let roll = Math.random() * total;
-  let rank: MissionRank = 'D';
-  for (const [r, chance] of Object.entries(odds) as [MissionRank, number][]) {
-    rank = r;
-    if (roll < chance) break;
-    roll -= chance;
+  for (const [value, w] of entries) {
+    if (roll < w) return value;
+    roll -= w;
   }
-  return { id: crypto.randomUUID(), rank, title: `${pick(MISSION_TITLES[rank])} ${pick(MISSION_PLACES)}`, status: 'aberta' };
+  return entries[entries.length - 1][0];
 }

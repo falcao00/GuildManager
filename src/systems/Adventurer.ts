@@ -48,7 +48,17 @@ export type AdventurerData = {
 export type AdventurerActivity =
   | { kind: 'treino'; stat: keyof Stats; since: number; until: number }
   | { kind: 'labirinto'; since: number }
-  | { kind: 'missao'; missionId: string; rank: MissionRank; title: string; since: number; until: number };
+  | {
+      kind: 'missao';
+      missionId: string;
+      rank: MissionRank;
+      title: string;
+      /** Ouro da missão e quem está no grupo (missões da primeira versão não têm). */
+      gold?: number;
+      partyIds?: string[];
+      since: number;
+      until: number;
+    };
 
 /** Adiciona um item ao loot carregado, somando a quantidade se já tiver. */
 export function addHeldItem(a: AdventurerData, name: string, quantity = 1) {
