@@ -212,7 +212,7 @@ export class MissionsScene extends Phaser.Scene {
       `   Consumíveis: ${consumables}`,
       `   Itens: ${items}`,
       `   Experiência: ${r.xp} XP`,
-      `Aceita rank ${row.rank} ou acima. Mais longa = mais ouro e mais energia.`,
+      `Aceita rank ${row.rank} ou acima.`,
     ].join('\n');
   }
 }

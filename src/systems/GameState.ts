@@ -10,7 +10,7 @@ import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
 import { addExperience, addHeldItem, addHistory, type AdventurerData } from './Adventurer';
 import {
-  canTakeMission, CONSUMABLES, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_STEP_MS, MISSION_TITLES,
+  canTakeMission, CONSUMABLES, FIXED_MISSIONS, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_STEP_MS, MISSION_TITLES,
   missionEnergy, missionGold, missionOddsFor, PARTY_RULES, type MissionRank,
 } from '../data/missions';
 import { generateCandidates } from './AdventurerGenerator';
@@ -74,8 +74,8 @@ export type SaveData = {
   /** Quando a guilda foi fundada (ms). É o "Dia 01, Ano 01" do calendário do jogo. */
   foundedAt: number;
   recruitment?: RecruitmentData;
-  /** Quadro de missões do dia `day` (dia do jogo). */
-  missions?: { day: number; list: MissionData[] };
+  /** Quadro de missões do dia `day` (dia do jogo). `v` = versão das regras com que foi sorteado. */
+  missions?: { day: number; list: MissionData[]; v?: number };
   /** Correio: mensagens recebidas e enviadas. */
   mail?: { inbox: MailMessage[]; sent: MailMessage[] };
 };
@@ -366,14 +366,17 @@ export class GameState {
    */
   getMissions(now = Date.now()): MissionData[] {
     const day = gameDayIndex(this.data.foundedAt, now);
-    if (this.data.missions?.day !== day) this.data.missions = { day, list: [] };
+    if (this.data.missions?.day !== day) this.data.missions = { day, list: [], v: MISSION_RULES_VERSION };
     const board = this.data.missions;
-    // Quadros da versão anterior (sem duração/grupo): as missões ainda abertas são sorteadas de novo.
+    // Quadro sorteado com regras antigas: as missões ainda abertas são sorteadas de novo.
     const before = board.list.length;
-    board.list = board.list.filter((m) => m.partySize || m.status !== 'aberta');
+    if (board.v !== MISSION_RULES_VERSION) {
+      board.list = board.list.filter((m) => m.status !== 'aberta');
+      board.v = MISSION_RULES_VERSION;
+    }
     const list = board.list;
     if (list.length < this.missionSlots || list.length !== before) {
-      while (list.length < this.missionSlots) list.push(rollMission(this.guild.prestige));
+      while (list.length < this.missionSlots) list.push(rollMission(this.guild.prestige, list.map((m) => m.title)));
       list.sort((a, b) => MISSION_RANK_ORDER.indexOf(a.rank) - MISSION_RANK_ORDER.indexOf(b.rank) || a.durationMs - b.durationMs);
       this.save();
     }
@@ -543,13 +546,22 @@ export function formatDuration(ms: number): string {
   return `${m}min`;
 }
 
+/** Sobe quando as regras de sorteio das missões mudam, para refazer as missões abertas do quadro salvo. */
+const MISSION_RULES_VERSION = 3;
 const MISSION_RANK_ORDER: MissionRank[] = ['D', 'C', 'B', 'A', 'S'];
 const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
-/** Sorteia uma missão para o quadro: rank pelas chances do prestígio, tamanho do grupo e duração. */
-function rollMission(prestige: number): MissionData {
+/** Sorteia uma missão para o quadro: rank pelas chances do prestígio; missões fixas (D) usam os valores do usuário, as outras sorteiam grupo e duração. */
+function rollMission(prestige: number, taken: string[] = []): MissionData {
   const rank = rollWeighted(Object.entries(missionOddsFor(prestige)) as [MissionRank, number][]);
+  const fixed = FIXED_MISSIONS[rank];
+  if (fixed?.length) {
+    // Evita repetir a mesma missão no quadro enquanto houver outra do rank.
+    const fresh = fixed.filter((x) => !taken.includes(x.title));
+    const f = pick(fresh.length ? fresh : fixed);
+    return { id: crypto.randomUUID(), rank, title: f.title, partySize: f.partySize, durationMs: f.durationMs, gold: f.gold, energy: f.energy, status: 'aberta' };
+  }
   const party = rollWeighted(PARTY_RULES.map((p) => [p, p.chance] as [(typeof PARTY_RULES)[number], number]));
   const [lo, hi] = party.duration;
   const steps = Math.round((hi - lo) / MISSION_STEP_MS);
@@ -557,7 +569,7 @@ function rollMission(prestige: number): MissionData {
   return {
     id: crypto.randomUUID(),
     rank,
-    title: `${pick(MISSION_TITLES[rank])} ${pick(MISSION_PLACES)}`,
+    title: `${pick(MISSION_TITLES[rank as Exclude<MissionRank, 'D'>])} ${pick(MISSION_PLACES)}`,
     partySize: party.size,
     durationMs,
     gold: missionGold(rank, durationMs),

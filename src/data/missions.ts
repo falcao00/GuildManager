@@ -138,9 +138,24 @@ export function missionOddsFor(prestige: number) {
   return current.odds;
 }
 
-/** Nomes das missões (provisórios). {lugar} é trocado por um lugar sorteado. */
-export const MISSION_TITLES: Record<MissionRank, string[]> = {
-  D: ['Caçar ratos gigantes', 'Escoltar um mercador', 'Colher ervas raras', 'Espantar lobos da fazenda', 'Entregar uma carta selada'],
+/**
+ * Missões com valores fixos definidos pelo usuário (2026-12-06): grupo, duração, ouro e energia.
+ * Prestígio, loot e XP continuam pelas regras do rank.
+ */
+export type FixedMission = { title: string; partySize: 1 | 2 | 3; durationMs: number; gold: number; energy: number };
+
+export const FIXED_MISSIONS: Partial<Record<MissionRank, FixedMission[]>> = {
+  D: [
+    { title: 'Colher ervas raras', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25 },
+    { title: 'Entregar uma carta selada', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25 },
+    { title: 'Espantar lobos da fazenda', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35 },
+    { title: 'Caçar ratos gigantes', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35 },
+    { title: 'Escoltar o mercador', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45 },
+  ],
+};
+
+/** Nomes das missões sem valores fixos (provisórios); ganham um lugar sorteado no fim. */
+export const MISSION_TITLES: Record<Exclude<MissionRank, 'D'>, string[]> = {
   C: ['Limpar um ninho de goblins', 'Proteger a caravana', 'Investigar a mina abandonada', 'Capturar um ladrão foragido', 'Recuperar um relicário roubado'],
   B: ['Caçar um troll das pontes', 'Escoltar um nobre', 'Purificar o cemitério', 'Derrotar o bando de saqueadores', 'Explorar as ruínas afundadas'],
   A: ['Matar a quimera', 'Romper o cerco ao forte', 'Caçar o vampiro do vale', 'Selar a fenda arcana', 'Resgatar o príncipe sequestrado'],
