@@ -15,6 +15,34 @@ export type StatModifier = {
 /** Item que o aventureiro está carregando. Formato provisório: será detalhado quando existirem itens. */
 export type HeldItem = { id: string; name: string; quantity: number };
 
+/** Os 5 espaços de equipamento de todo aventureiro. */
+export type EquipmentSlot = 'armor' | 'mainHand' | 'offHand' | 'ring' | 'necklace';
+
+/** Ordem em que os espaços aparecem na tela. */
+export const EQUIPMENT_SLOTS: EquipmentSlot[] = ['armor', 'mainHand', 'offHand', 'ring', 'necklace'];
+
+export const EQUIPMENT_SLOT_LABELS: Record<EquipmentSlot, string> = {
+  armor: 'Armadura',
+  mainHand: 'Mão 1',
+  offHand: 'Mão 2',
+  ring: 'Anel',
+  necklace: 'Colar',
+};
+
+/**
+ * Item equipado. Formato provisório: será detalhado quando existirem itens.
+ * As duas mãos aceitam arma, escudo, varinha, maça etc. (duas armas ou arma + escudo).
+ */
+export type EquippedItem = { id: string; name: string };
+
+/** O que está em cada espaço (null = vazio). */
+export type Equipment = Record<EquipmentSlot, EquippedItem | null>;
+
+export const emptyEquipment = (): Equipment => ({ armor: null, mainHand: null, offHand: null, ring: null, necklace: null });
+
+/** Equipamento do aventureiro; saves antigos sem o campo contam como tudo vazio. */
+export const equipmentOf = (a: Pick<AdventurerData, 'equipment'>): Equipment => ({ ...emptyEquipment(), ...a.equipment });
+
 /** Uma entrada do histórico de aventuras (recrutamento, missões, lutas...). */
 export type AdventureRecord = {
   /** Quando aconteceu (ms, hora real). */
@@ -36,6 +64,8 @@ export type AdventurerData = {
   health: number;
   resource: number;
   modifiers: StatModifier[];
+  /** Equipamento nos 5 espaços (saves antigos podem não ter: tudo vazio). */
+  equipment?: Equipment;
   /** Loot que está carregando agora (saves antigos podem não ter). */
   items?: HeldItem[];
   /** Histórico de aventuras, do mais antigo para o mais novo (saves antigos podem não ter). */
@@ -109,6 +139,7 @@ export function createAdventurer(name: string, classId: ClassId, raceId: RaceId,
     health: 0,
     resource: 0,
     modifiers: [],
+    equipment: emptyEquipment(),
     items: [],
     history: [],
   };
