@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { CLASSES } from '../data/adventurers';
 import { missionLog } from '../data/missionLog';
 import { canTakeMission, MISSION_RULES } from '../data/missions';
-import { formatDuration, GameState, type MissionData } from '../systems/GameState';
+import { formatDuration, GameState, type MissionData, type MissionReward } from '../systems/GameState';
 import { msUntilNextDay } from '../systems/GameClock';
 import { Button } from '../ui/Button';
 import { toast } from '../ui/Dialog';
@@ -131,7 +131,7 @@ export class MissionsScene extends Phaser.Scene {
 
       // Diário da missão: as falas vão aparecendo conforme o tempo real passa.
       const boxTop = t + 136;
-      const boxH = Date.now() >= act.until ? 290 : 360;
+      const boxH = Date.now() >= act.until || import.meta.env.DEV ? 290 : 360;
       this.add.rectangle(px, boxTop + boxH / 2, pw - 32, boxH, COLORS.bg).setStrokeStyle(1, COLORS.gold, 0.3);
       this.add.text(px - pw / 2 + 26, boxTop + 10, 'Diário da missão', { ...FONT.small, fontSize: '13px', color: css(COLORS.gold) });
       const logText = this.add
@@ -167,16 +167,18 @@ export class MissionsScene extends Phaser.Scene {
         new Button(this, px, t + ph - 70, 'Concluir missão', () => {
           const result = state.finishMission(lead.id);
           if (typeof result === 'string') return toast(this, result, COLORS.danger);
-          const loot = result.members.reduce((n, m) => n + m.consumables.length + m.items.length, 0);
-          const ups = result.members.filter((m) => m.promoted.length).map((m) => `${m.name} subiu para ${m.promoted[m.promoted.length - 1]}`);
-          toast(
-            this,
-            `+${result.gold} ouro, +${result.prestige} prestígio, ${loot} ${loot === 1 ? 'item' : 'itens'} de loot.${ups.length ? ' ' + ups.join(', ') + '!' : ''}`,
-            COLORS.gold,
-          );
-          this.time.delayedCall(2500, () => restart());
+          showMissionResult(this, act.title, result, () => restart());
         }, { width: 300, primary: true });
         this.add.text(px, t + ph - 30, 'O loot fica com quem foi (veja no painel do aventureiro).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
+      } else if (import.meta.env.DEV) {
+        // Botão de debug (só no npm run dev): termina a missão agora e mostra o resultado.
+        new Button(this, px, t + ph - 50, 'DEBUG: concluir agora', () => {
+          const now = Date.now();
+          for (const a of party) if (a?.activity?.kind === 'missao') a.activity.until = now;
+          const result = state.finishMission(lead.id, now);
+          if (typeof result === 'string') return toast(this, result, COLORS.danger);
+          showMissionResult(this, act.title, result, () => restart());
+        }, { width: 260, height: 34, fontSize: 14 });
       }
       return;
     }
@@ -251,4 +253,33 @@ export class MissionsScene extends Phaser.Scene {
       `Aceita rank ${row.rank} ou acima.`,
     ].join('\n');
   }
+}
+
+/** Janela com o resultado de uma missão concluída: ouro, prestígio e o que cada aventureiro trouxe. */
+function showMissionResult(scene: Phaser.Scene, title: string, result: MissionReward, onClose: () => void) {
+  const { width, height } = scene.scale;
+  const layer = scene.add.container(0, 0).setDepth(2000);
+  const overlay = scene.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0).setInteractive();
+  const lines: string[] = [`+${result.gold} de ouro    +${result.prestige} de prestígio`, ''];
+  for (const m of result.members) {
+    const loot = [...m.consumables, ...m.items];
+    const bag = (m as { toBag?: string[] }).toBag ?? [];
+    lines.push(`${m.name}: ${loot.length ? loot.join(', ') : 'nenhum item'}`);
+    if (bag.length) lines.push(`   Inventário cheio: ${bag.join(', ')} ficou na bolsa`);
+    if (m.promoted.length) lines.push(`   Subiu para o rank ${m.promoted[m.promoted.length - 1]}!`);
+  }
+  const body = scene.add
+    .text(width / 2, 0, lines.join('\n'), { ...FONT.body, fontSize: '16px', align: 'center', lineSpacing: 6, wordWrap: { width: 640 } })
+    .setOrigin(0.5, 0);
+  const ph = Math.max(260, body.height + 170);
+  body.setY(height / 2 - ph / 2 + 92);
+  const panel = scene.add.rectangle(width / 2, height / 2, 720, ph, COLORS.panel).setStrokeStyle(3, COLORS.gold);
+  const head = scene.add.text(width / 2, height / 2 - ph / 2 + 34, 'Missão concluída!', FONT.heading).setOrigin(0.5);
+  const sub = scene.add.text(width / 2, height / 2 - ph / 2 + 64, title, FONT.small).setOrigin(0.5);
+  layer.add([overlay, panel, head, sub, body]);
+  const ok = new Button(scene, width / 2, height / 2 + ph / 2 - 36, 'OK', () => {
+    layer.destroy();
+    onClose();
+  }, { width: 200, primary: true });
+  layer.add(ok);
 }
