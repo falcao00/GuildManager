@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
 import { GameState } from '../systems/GameState';
+import { DEBUG_EQUIPMENT } from '../data/items';
+import { Button } from '../ui/Button';
+import { toast } from '../ui/Dialog';
 import { screenLayout } from '../ui/ScreenLayout';
 import { COLORS, FONT, css } from '../ui/theme';
 
@@ -23,6 +26,16 @@ export class InventoryScene extends Phaser.Scene {
     this.add.rectangle(width / 2, top + 45, 560, 70, COLORS.panel).setStrokeStyle(2, COLORS.gold, 0.5);
     this.add.text(width / 2 - 250, top + 45, 'Ouro', FONT.heading).setOrigin(0, 0.5);
     this.add.text(width / 2 + 250, top + 45, String(guild.gold), { ...FONT.title, fontSize: '34px' }).setOrigin(1, 0.5);
+
+    // Botão de debug (só no npm run dev): põe itens de equipamento de teste no inventário.
+    if (import.meta.env.DEV) {
+      new Button(this, width - 140, top + 45, 'DEBUG: itens de teste', () => {
+        const error = DEBUG_EQUIPMENT.map((name) => state.addToInventory(name)).find((e) => e);
+        state.save();
+        if (error) toast(this, error, COLORS.danger);
+        else this.scene.restart();
+      }, { width: 220, height: 30, fontSize: 13 });
+    }
 
     // Loot
     const items = guild.inventory ?? [];

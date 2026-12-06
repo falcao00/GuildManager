@@ -8,7 +8,8 @@ import {
 } from '../data/activities';
 import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
-import { addHeldItem, addHistory, type AdventurerData } from './Adventurer';
+import { addHeldItem, addHistory, equipItem as equipOn, type AdventurerData, type EquipmentSlot } from './Adventurer';
+import { equipmentCategory, SLOT_CATEGORY } from '../data/items';
 import { generateCandidates } from './AdventurerGenerator';
 import { gameDayIndex } from './GameClock';
 
@@ -90,6 +91,11 @@ export class GameState {
     } catch {
       return null;
     }
+  }
+
+  /** Se já existe um jogo carregado (GameState.get() não vai falhar). */
+  static isLoaded() {
+    return GameState.current !== null;
   }
 
   static load(): GameState | null {
@@ -370,6 +376,69 @@ export class GameState {
 
   get maxEnergy() {
     return ENERGY_MAX;
+  }
+
+  // ---------- Inventário e equipamento ----------
+
+  /** Itens do inventário da guilda. */
+  get inventory() {
+    return (this.guild.inventory ??= []);
+  }
+
+  /** Põe um item no inventário da guilda (soma se já tiver). Retorna erro se o Arsenal estiver cheio. */
+  addToInventory(name: string, quantity = 1): string | null {
+    const existing = this.inventory.find((it) => it.name === name);
+    if (existing) existing.quantity += quantity;
+    else if (this.inventory.length >= this.lootSlots) return 'O inventário da guilda está cheio.';
+    else this.inventory.push({ id: crypto.randomUUID(), name, quantity });
+    return null;
+  }
+
+  /** Itens do inventário que servem num espaço de equipamento. */
+  inventoryForSlot(slot: EquipmentSlot) {
+    return this.inventory.filter((it) => equipmentCategory(it.name) === SLOT_CATEGORY[slot]);
+  }
+
+  /**
+   * Equipa um item do inventário no aventureiro. O que estava no espaço volta para o inventário.
+   * Retorna uma mensagem de erro, ou null se deu certo.
+   */
+  equipFromInventory(adventurerId: string, slot: EquipmentSlot, inventoryItemId: string): string | null {
+    const a = this.adventurer(adventurerId);
+    if (!a) return 'Só aventureiros da guilda podem equipar itens.';
+    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+    const idx = this.inventory.findIndex((it) => it.id === inventoryItemId);
+    const item = this.inventory[idx];
+    if (!item) return 'Item não encontrado no inventário.';
+    if (equipmentCategory(item.name) !== SLOT_CATEGORY[slot]) return 'Esse item não serve nesse espaço.';
+    if (item.quantity > 1) item.quantity -= 1;
+    else this.inventory.splice(idx, 1);
+    const previous = equipOn(a, slot, { id: crypto.randomUUID(), name: item.name });
+    if (previous) {
+      // A troca libera um espaço do inventário quando o item equipado era o último daquele tipo.
+      const error = this.addToInventory(previous.name);
+      if (error) {
+        equipOn(a, slot, previous);
+        this.addToInventory(item.name);
+        return error;
+      }
+    }
+    this.save();
+    return null;
+  }
+
+  /** Tira o item do espaço e devolve para o inventário da guilda. */
+  unequipToInventory(adventurerId: string, slot: EquipmentSlot): string | null {
+    const a = this.adventurer(adventurerId);
+    if (!a) return 'Só aventureiros da guilda podem equipar itens.';
+    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+    const current = a.equipment?.[slot];
+    if (!current) return null;
+    const error = this.addToInventory(current.name);
+    if (error) return error;
+    equipOn(a, slot, null);
+    this.save();
+    return null;
   }
 
   save() {

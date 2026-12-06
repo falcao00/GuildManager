@@ -43,6 +43,14 @@ export const emptyEquipment = (): Equipment => ({ armor: null, mainHand: null, o
 /** Equipamento do aventureiro; saves antigos sem o campo contam como tudo vazio. */
 export const equipmentOf = (a: Pick<AdventurerData, 'equipment'>): Equipment => ({ ...emptyEquipment(), ...a.equipment });
 
+/** Põe (ou tira, com null) um item num espaço. Retorna o que estava lá antes. */
+export function equipItem(a: AdventurerData, slot: EquipmentSlot, item: EquippedItem | null): EquippedItem | null {
+  const equipment = (a.equipment = equipmentOf(a));
+  const previous = equipment[slot];
+  equipment[slot] = item;
+  return previous;
+}
+
 /** Uma entrada do histórico de aventuras (recrutamento, missões, lutas...). */
 export type AdventureRecord = {
   /** Quando aconteceu (ms, hora real). */

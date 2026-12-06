@@ -8,6 +8,8 @@ import { formatGameDate, gameDate } from '../systems/GameClock';
 import { activityLabel, GameState } from '../systems/GameState';
 import { bar } from './AdventurerCard';
 import { Button } from './Button';
+import { toast } from './Dialog';
+import { EQUIPMENT_CATEGORY_LABELS, SLOT_CATEGORY } from '../data/items';
 import { StatBars } from './StatBars';
 import { COLORS, FONT, css } from './theme';
 
@@ -19,7 +21,12 @@ const SLOT_SIZE = 74;
  * Painel de detalhes do aventureiro (abre ao clicar nele): status, Vida, Stamina/Mana,
  * experiência, equipamento (5 espaços), loot que está carregando e histórico de aventuras.
  */
-export function adventurerPanel(scene: Phaser.Scene, a: AdventurerData) {
+export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData) {
+  // Usa sempre os dados atuais da guilda (candidatos do Recrutamento não estão nela).
+  const state = GameState.isLoaded() ? GameState.get() : null;
+  const guildMember = state?.adventurer(adventurer.id);
+  const member = !!guildMember;
+  const a = guildMember ?? adventurer;
   const { width, height } = scene.scale;
   const pw = 940;
   const ph = 580;
@@ -62,12 +69,25 @@ export function adventurerPanel(scene: Phaser.Scene, a: AdventurerData) {
   // Coluna da direita: equipamento + loot e histórico
   layer.add(scene.add.text(colX, top + 125, 'Loot carregado', { ...FONT.heading, fontSize: '22px' }).setOrigin(0, 0.5));
   const equipment = equipmentOf(a);
+  // Só aventureiros da guilda equipam (candidatos do Recrutamento só mostram os espaços).
+  const reopen = () => {
+    layer.destroy();
+    adventurerPanel(scene, a);
+  };
+  if (member) layer.add(scene.add.text(colX + colW, top + 125, 'Clique num espaço para equipar', FONT.small).setOrigin(1, 0.5));
   const gap = (colW - SLOT_SIZE * EQUIPMENT_SLOTS.length) / (EQUIPMENT_SLOTS.length - 1);
   EQUIPMENT_SLOTS.forEach((slot, i) => {
     const cx = colX + SLOT_SIZE / 2 + i * (SLOT_SIZE + gap);
     const cy = top + 150 + SLOT_SIZE / 2;
     const item = equipment[slot];
-    layer.add(scene.add.rectangle(cx, cy, SLOT_SIZE, SLOT_SIZE, COLORS.bg).setStrokeStyle(2, item ? COLORS.gold : COLORS.panelLight));
+    const box = scene.add.rectangle(cx, cy, SLOT_SIZE, SLOT_SIZE, COLORS.bg).setStrokeStyle(2, item ? COLORS.gold : COLORS.panelLight);
+    layer.add(box);
+    if (member) {
+      box.setInteractive({ useHandCursor: true })
+        .on('pointerover', () => box.setFillStyle(COLORS.panelLight))
+        .on('pointerout', () => box.setFillStyle(COLORS.bg))
+        .on('pointerup', () => equipmentPicker(scene, a, slot, reopen));
+    }
     if (item) {
       layer.add(scene.add.text(cx, cy, item.name, { ...FONT.small, color: css(COLORS.text), fontSize: '13px', align: 'center', wordWrap: { width: SLOT_SIZE - 8 } }).setOrigin(0.5));
     } else {
@@ -101,6 +121,69 @@ export function adventurerPanel(scene: Phaser.Scene, a: AdventurerData) {
 
   layer.add(new Button(scene, width / 2, top + ph - 40, 'Fechar', close, { width: 200 }));
   return layer;
+}
+
+const PICK_COLS = 6;
+const PICK_ROWS = 3;
+const PICK_SIZE = 92;
+
+/**
+ * Inventário da guilda filtrado pelo que serve no espaço clicado: clicar num item equipa;
+ * o que estava no espaço volta para o inventário.
+ */
+function equipmentPicker(scene: Phaser.Scene, a: AdventurerData, slot: EquipmentSlot, onChange: () => void) {
+  const state = GameState.get();
+  const { width, height } = scene.scale;
+  const pw = 700;
+  const ph = 500;
+  const top = height / 2 - ph / 2;
+  const layer = scene.add.container(0, 0).setDepth(2100);
+  const close = () => layer.destroy();
+  const overlay = scene.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0).setInteractive();
+  overlay.on('pointerup', close);
+  const panel = scene.add.rectangle(width / 2, height / 2, pw, ph, COLORS.panel).setStrokeStyle(3, COLORS.gold).setInteractive();
+  layer.add([overlay, panel]);
+  const done = (error: string | null) => {
+    if (error) return toast(scene, error, COLORS.danger);
+    close();
+    onChange();
+  };
+
+  layer.add([
+    scene.add.text(width / 2, top + 36, `${EQUIPMENT_SLOT_LABELS[slot]} de ${a.name}`, { ...FONT.heading, fontSize: '24px' }).setOrigin(0.5),
+    scene.add.text(width / 2, top + 68, `Inventário da guilda · ${EQUIPMENT_CATEGORY_LABELS[SLOT_CATEGORY[slot]]}`, FONT.small).setOrigin(0.5),
+  ]);
+
+  const current = equipmentOf(a)[slot];
+  const left = width / 2 - pw / 2 + 40;
+  layer.add(scene.add.text(left, top + 108, `Equipado agora: ${current ? current.name : 'nada'}`, FONT.body).setOrigin(0, 0.5));
+  if (current) {
+    layer.add(new Button(scene, width / 2 + pw / 2 - 110, top + 108, 'Tirar item', () => done(state.unequipToInventory(a.id, slot)), { width: 160, height: 34, fontSize: 15 }));
+  }
+
+  const items = state.inventoryForSlot(slot);
+  const gap = 12;
+  const gridW = PICK_COLS * PICK_SIZE + (PICK_COLS - 1) * gap;
+  const x0 = width / 2 - gridW / 2 + PICK_SIZE / 2;
+  const y0 = top + 145 + PICK_SIZE / 2;
+  if (!items.length) {
+    layer.add(scene.add.text(width / 2, top + 240, 'Nenhum item desta categoria no inventário da guilda.', { ...FONT.body, color: css(COLORS.muted) }).setOrigin(0.5));
+  }
+  items.slice(0, PICK_COLS * PICK_ROWS).forEach((it, i) => {
+    const x = x0 + (i % PICK_COLS) * (PICK_SIZE + gap);
+    const y = y0 + Math.floor(i / PICK_COLS) * (PICK_SIZE + gap);
+    const box = scene.add.rectangle(x, y, PICK_SIZE, PICK_SIZE, COLORS.bg).setStrokeStyle(2, COLORS.muted, 0.6).setInteractive({ useHandCursor: true });
+    box.on('pointerover', () => box.setStrokeStyle(2, COLORS.gold));
+    box.on('pointerout', () => box.setStrokeStyle(2, COLORS.muted, 0.6));
+    box.on('pointerup', () => done(state.equipFromInventory(a.id, slot, it.id)));
+    layer.add([box, scene.add.text(x, y, it.name, { ...FONT.small, color: css(COLORS.text), fontSize: '14px', align: 'center', wordWrap: { width: PICK_SIZE - 8 } }).setOrigin(0.5)]);
+    if (it.quantity > 1) layer.add(scene.add.text(x + PICK_SIZE / 2 - 5, y + PICK_SIZE / 2 - 3, `x${it.quantity}`, FONT.small).setOrigin(1));
+  });
+  if (items.length > PICK_COLS * PICK_ROWS) {
+    layer.add(scene.add.text(width / 2, top + ph - 82, `e mais ${items.length - PICK_COLS * PICK_ROWS} itens`, FONT.small).setOrigin(0.5));
+  }
+
+  layer.add(new Button(scene, width / 2, top + ph - 40, 'Fechar', close, { width: 200 }));
 }
 
 /** Desenho apagado que indica o que vai em cada espaço vazio. */
