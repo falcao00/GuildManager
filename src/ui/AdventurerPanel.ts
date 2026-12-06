@@ -9,7 +9,7 @@ import { activityLabel, GameState } from '../systems/GameState';
 import { bar } from './AdventurerCard';
 import { Button } from './Button';
 import { toast } from './Dialog';
-import { ARMOR_WEIGHT_LABELS, armorWeight, cannotEquipReason, EQUIPMENT_CATEGORY_LABELS, SLOT_CATEGORY } from '../data/items';
+import { ARMOR_WEIGHT_LABELS, armorWeight, cannotEquipReason, EQUIPMENT_CATEGORY_LABELS, itemInfo, SLOT_CATEGORY } from '../data/items';
 import { StatBars } from './StatBars';
 import { COLORS, FONT, css } from './theme';
 
@@ -90,6 +90,7 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
     }
     if (item) {
       layer.add(scene.add.text(cx, cy, itemLabel(item.name), { ...FONT.small, color: css(COLORS.text), fontSize: '13px', align: 'center', wordWrap: { width: SLOT_SIZE - 8 } }).setOrigin(0.5));
+      rankBadge(scene, layer, item.name, cx + SLOT_SIZE / 2, cy - SLOT_SIZE / 2);
     } else {
       layer.add(slotIcon(scene, slot, cx, cy));
     }
@@ -128,6 +129,16 @@ function itemLabel(name: string, sep = '\n') {
   const weight = armorWeight(name);
   if (!weight || name.toLowerCase().includes(ARMOR_WEIGHT_LABELS[weight].toLowerCase())) return name;
   return `${name}${sep}(${ARMOR_WEIGHT_LABELS[weight]})`;
+}
+
+/** Etiqueta com o rank do item no canto do quadro (itens do catálogo). */
+function rankBadge(scene: Phaser.Scene, layer: Phaser.GameObjects.Container, name: string, right: number, top: number) {
+  const rank = itemInfo(name)?.rank;
+  if (!rank) return;
+  layer.add([
+    scene.add.rectangle(right - 2, top + 2, 20, 16, COLORS.gold).setOrigin(1, 0),
+    scene.add.text(right - 12, top + 10, rank, { ...FONT.small, fontSize: '12px', color: css(COLORS.bg) }).setOrigin(0.5),
+  ]);
 }
 
 const PICK_COLS = 6;
@@ -188,6 +199,7 @@ function equipmentPicker(scene: Phaser.Scene, a: AdventurerData, slot: Equipment
     const label = scene.add.text(x, y, itemLabel(it.name), { ...FONT.small, color: css(COLORS.text), fontSize: '14px', align: 'center', wordWrap: { width: PICK_SIZE - 8 } }).setOrigin(0.5);
     if (forbidden) label.setAlpha(0.4);
     layer.add([box, label]);
+    rankBadge(scene, layer, it.name, x + PICK_SIZE / 2, y - PICK_SIZE / 2);
     if (it.quantity > 1) layer.add(scene.add.text(x + PICK_SIZE / 2 - 5, y + PICK_SIZE / 2 - 3, `x${it.quantity}`, FONT.small).setOrigin(1));
   });
   if (items.length > PICK_COLS * PICK_ROWS) {

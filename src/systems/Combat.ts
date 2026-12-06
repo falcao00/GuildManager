@@ -3,13 +3,13 @@ import {
   MAGIC_MULTIPLIER, MAX_ROUNDS, MELEE_MULTIPLIER, RESOURCE_COST_PER_ATTACK,
   MIN_DAMAGE_PER_HIT,
 } from '../data/combat';
-import { ARMOR_REDUCTION, armorWeight } from '../data/items';
+import { ARMOR_REDUCTION, armorWeight, itemInfo, type ItemInfo } from '../data/items';
 import { effectiveStats, type AdventurerData } from './Adventurer';
 
 /** Gerador de números entre 0 e 1 (troque por um com semente para lutas reproduzíveis). */
 export type Rng = () => number;
 
-type Combatant = Pick<AdventurerData, 'classId' | 'raceId' | 'stats' | 'modifiers'>;
+type Combatant = Pick<AdventurerData, 'classId' | 'raceId' | 'stats' | 'modifiers' | 'equipment'>;
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -23,9 +23,17 @@ export function magicDamage(a: Combatant): number {
   return round1(MAGIC_MULTIPLIER[a.classId] * effectiveStats(a).intelligence);
 }
 
-/** Dano de um ataque: o personagem usa o melhor entre corpo a corpo e magia. */
+/** Itens nas duas mãos (arma, escudo, varinha...). */
+const handItems = (a: Pick<AdventurerData, 'equipment'>) => [a.equipment?.mainHand, a.equipment?.offHand].flatMap((it): Partial<ItemInfo>[] => (it ? [itemInfo(it.name) ?? {}] : []));
+
+/** Dano a mais das armas nas mãos (Espada curta +1, Espada longa +2, Maça +2, varinhas +1/+2); duas armas somam. */
+export function weaponDamageBonus(a: Pick<AdventurerData, 'equipment'>): number {
+  return handItems(a).reduce((sum, it) => sum + (it.damage ?? 0), 0);
+}
+
+/** Dano de um ataque: o melhor entre corpo a corpo e magia, mais o bônus das armas. */
 export function attackDamage(a: Combatant): number {
-  return Math.max(meleeDamage(a), magicDamage(a));
+  return Math.max(meleeDamage(a), magicDamage(a)) + weaponDamageBonus(a);
 }
 
 /** Quanto a armadura vestida tira de cada golpe recebido: leve 1, média 2, pesada 3, sem armadura 0. */
@@ -35,9 +43,14 @@ export function armorReduction(a: Pick<AdventurerData, 'equipment'>): number {
   return weight ? ARMOR_REDUCTION[weight] : 0;
 }
 
-/** Dano de um golpe depois da armadura do alvo (nunca abaixo do mínimo por golpe). */
+/** Quanto o escudo tira de cada golpe recebido (Escudo grande: 2). */
+export function shieldReduction(a: Pick<AdventurerData, 'equipment'>): number {
+  return handItems(a).reduce((sum, it) => sum + (it.reduction ?? 0), 0);
+}
+
+/** Dano de um golpe depois da armadura e do escudo do alvo (nunca abaixo do mínimo por golpe). */
 export function damageAfterArmor(raw: number, target: Pick<AdventurerData, 'equipment'>): number {
-  return Math.max(MIN_DAMAGE_PER_HIT, raw - armorReduction(target));
+  return Math.max(MIN_DAMAGE_PER_HIT, raw - armorReduction(target) - shieldReduction(target));
 }
 
 /** Chance (0 a 1) de dar 2 ataques na rodada: 30% + 5% a cada 10 de Velocidade (proporcional). */

@@ -1,6 +1,6 @@
 /** Categorias de equipamento e que tipo de item vai em cada espaço do aventureiro. */
 import type { EquipmentSlot } from '../systems/Adventurer';
-import { CLASSES, type ClassId } from './adventurers';
+import { CLASSES, type ClassId, type Rank } from './adventurers';
 
 export type EquipmentCategory = 'armor' | 'hand' | 'ring' | 'necklace';
 
@@ -77,8 +77,33 @@ export function armorWeight(name: string): ArmorWeight | null {
   return ARMOR_WEIGHT_WORDS.find(([, words]) => words.some((w) => n.includes(w)))?.[0] ?? 'media';
 }
 
+// ---------- Armas e escudos (regras do usuário, 2026-12-06) ----------
+
+/** Dados de um item conhecido. damage = dano a mais por golpe; reduction = dano a menos em cada golpe recebido. */
+export type ItemInfo = { rank: Rank; damage?: number; reduction?: number; onlyClasses?: ClassId[]; shield?: boolean };
+
+/** Itens com regras definidas, pelo nome em minúsculas. Todos são rank D por enquanto. */
+export const ITEM_CATALOG: Record<string, ItemInfo> = {
+  'espada curta': { rank: 'D', damage: 1 },
+  'espada longa': { rank: 'D', damage: 2 },
+  'maça': { rank: 'D', damage: 2 },
+  'varinha simples': { rank: 'D', damage: 1, onlyClasses: ['mago'] },
+  'varinha complexa': { rank: 'D', damage: 2, onlyClasses: ['mago'] },
+  'escudo grande': { rank: 'D', reduction: 2, shield: true },
+  'armadura leve': { rank: 'D' },
+  'armadura média': { rank: 'D' },
+  'armadura pesada': { rank: 'D' },
+};
+
+export const itemInfo = (name: string): ItemInfo | undefined => ITEM_CATALOG[name.toLowerCase()];
+
+/** Escudos ocupam uma mão; só dá para usar um. */
+export const isShield = (name: string) => itemInfo(name)?.shield ?? name.toLowerCase().includes('escudo');
+
 /** Por que a classe não pode equipar o item, ou null se pode. */
 export function cannotEquipReason(classId: ClassId, name: string): string | null {
+  const only = itemInfo(name)?.onlyClasses;
+  if (only && !only.includes(classId)) return `Só ${only.map((c) => CLASSES[c].name).join(' e ')} pode usar ${name}.`;
   const weight = armorWeight(name);
   if (!weight || CLASS_ARMOR[classId].includes(weight)) return null;
   const allowed = CLASS_ARMOR[classId].map((w) => ARMOR_WEIGHT_LABELS[w].toLowerCase()).join(' e ');
@@ -87,6 +112,6 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
 
 /** Itens de teste para o botão de debug do Inventário (só no npm run dev). */
 export const DEBUG_EQUIPMENT = [
-  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Adaga de ferro', 'Escudo de madeira',
-  'Varinha de freixo', 'Maça de bronze', 'Anel de cobre', 'Anel de prata', 'Colar de dentes', 'Amuleto de prata',
+  'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Varinha simples',
+  'Varinha complexa', 'Escudo grande', 'Anel de cobre', 'Colar de dentes',
 ];

@@ -9,7 +9,7 @@ import {
 import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
 import { addHeldItem, addHistory, equipItem as equipOn, type AdventurerData, type EquipmentSlot } from './Adventurer';
-import { cannotEquipReason, equipmentCategory, SLOT_CATEGORY } from '../data/items';
+import { cannotEquipReason, equipmentCategory, isShield, SLOT_CATEGORY } from '../data/items';
 import { generateCandidates } from './AdventurerGenerator';
 import { gameDayIndex } from './GameClock';
 
@@ -413,6 +413,8 @@ export class GameState {
     if (equipmentCategory(item.name) !== SLOT_CATEGORY[slot]) return 'Esse item não serve nesse espaço.';
     const forbidden = cannotEquipReason(a.classId, item.name);
     if (forbidden) return forbidden;
+    const otherHand = slot === 'mainHand' ? a.equipment?.offHand : slot === 'offHand' ? a.equipment?.mainHand : null;
+    if (otherHand && isShield(otherHand.name) && isShield(item.name)) return 'Só dá para usar um escudo.';
     if (item.quantity > 1) item.quantity -= 1;
     else this.inventory.splice(idx, 1);
     const previous = equipOn(a, slot, { id: crypto.randomUUID(), name: item.name });
