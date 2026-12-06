@@ -9,7 +9,8 @@ import {
 import { STAT_LABELS } from '../data/adventurers';
 import { STAT_MAX } from '../data/config';
 import { addHeldItem, addHistory, equipItem as equipOn, type AdventurerData, type EquipmentSlot } from './Adventurer';
-import { cannotEquipReason, equipmentCategory, isShield, SLOT_CATEGORY } from '../data/items';
+import { cannotEquipReason, equipmentCategory, isShield, itemInfo, SLOT_CATEGORY } from '../data/items';
+import { maxHealth, maxResource, modifierActive, resourceType } from './Adventurer';
 import { generateCandidates } from './AdventurerGenerator';
 import { gameDayIndex } from './GameClock';
 
@@ -441,6 +442,45 @@ export class GameState {
     const error = this.addToInventory(current.name);
     if (error) return error;
     equipOn(a, slot, null);
+    this.save();
+    return null;
+  }
+
+  /** Consumíveis do inventário da guilda. */
+  get consumables() {
+    return this.inventory.filter((it) => itemInfo(it.name)?.consumable);
+  }
+
+  /** Usa um consumível do inventário num aventureiro. Retorna uma mensagem de erro, ou null se deu certo. */
+  useConsumable(adventurerId: string, inventoryItemId: string, now = Date.now()): string | null {
+    const a = this.adventurer(adventurerId);
+    if (!a) return 'Só aventureiros da guilda podem usar consumíveis.';
+    if (a.activity) return `${a.name} está ocupado (${activityLabel(a)}).`;
+    const idx = this.inventory.findIndex((it) => it.id === inventoryItemId);
+    const item = this.inventory[idx];
+    const effect = item && itemInfo(item.name)?.consumable;
+    if (!item || !effect) return 'Consumível não encontrado no inventário.';
+    const res = resourceType(a);
+    if (effect.stamina && res !== 'stamina') return `${a.name} usa Mana, não Stamina.`;
+    if (effect.mana && res !== 'mana') return `${a.name} usa Stamina, não Mana.`;
+    if (effect.health && a.health >= maxHealth(a)) return `${a.name} já está com a Vida cheia.`;
+    if ((effect.stamina || effect.mana) && a.resource >= maxResource(a)) return `${a.name} já está com ${res === 'mana' ? 'a Mana cheia' : 'a Stamina cheia'}.`;
+    if (effect.health) a.health = Math.min(maxHealth(a), a.health + effect.health);
+    if (effect.stamina || effect.mana) a.resource = Math.min(maxResource(a), a.resource + (effect.stamina ?? effect.mana ?? 0));
+    if (effect.buff) {
+      // O mesmo buff não acumula: usar de novo renova o prazo.
+      a.modifiers = a.modifiers.filter((m) => modifierActive(m, now) && m.name !== item.name);
+      a.modifiers.push({
+        id: crypto.randomUUID(),
+        source: 'buff',
+        name: item.name,
+        stats: { ...effect.buff.stats },
+        until: effect.buff.durationMs ? now + effect.buff.durationMs : undefined,
+        untilMissionEnd: effect.buff.untilMissionEnd,
+      });
+    }
+    if (item.quantity > 1) item.quantity -= 1;
+    else this.inventory.splice(idx, 1);
     this.save();
     return null;
   }

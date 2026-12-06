@@ -11,7 +11,14 @@ export type StatModifier = {
   source: 'arma' | 'armadura' | 'maldicao' | 'buff';
   name: string;
   stats: Partial<Stats>;
+  /** Buff temporário: vale até este momento (ms). */
+  until?: number;
+  /** Buff que vale até o fim da próxima missão concluída. */
+  untilMissionEnd?: boolean;
 };
+
+/** Se o modificador ainda vale (buffs com prazo vencem sozinhos). */
+export const modifierActive = (m: StatModifier, now = Date.now()) => m.until === undefined || now < m.until;
 
 /** Item que o aventureiro está carregando. Formato provisório: será detalhado quando existirem itens. */
 export type HeldItem = { id: string; name: string; quantity: number };
@@ -146,7 +153,7 @@ export function effectiveStats(a: Pick<AdventurerData, 'classId' | 'raceId' | 's
   s.strength += eq.strength;
   s.speed += eq.speed;
   s.intelligence += eq.intelligence;
-  for (const m of a.modifiers) {
+  for (const m of a.modifiers.filter((x) => modifierActive(x))) {
     s.strength += m.stats.strength ?? 0;
     s.speed += m.stats.speed ?? 0;
     s.intelligence += m.stats.intelligence ?? 0;

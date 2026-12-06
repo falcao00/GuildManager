@@ -101,7 +101,19 @@ export type ItemInfo = {
   xpBonus?: number;
   /** Colares: ouro a mais nas missões (0,1 = +10%). */
   missionGoldBonus?: number;
+  /** Consumível: o que faz ao ser usado num aventureiro (some do inventário). */
+  consumable?: ConsumableEffect;
 };
+
+/** Efeito de um consumível. Vida/Stamina/Mana voltam na hora; buff soma status por um tempo. */
+export type ConsumableEffect = {
+  health?: number;
+  stamina?: number;
+  mana?: number;
+  buff?: { stats: Partial<Stats>; durationMs?: number; untilMissionEnd?: boolean };
+};
+
+const TWO_HOURS = 2 * 60 * 60 * 1000;
 
 /** Itens com regras definidas, pelo nome em minúsculas. Todos são rank D por enquanto. */
 export const ITEM_CATALOG: Record<string, ItemInfo> = {
@@ -125,6 +137,13 @@ export const ITEM_CATALOG: Record<string, ItemInfo> = {
   'pingente de espinhos': { rank: 'D', thorns: 1 },
   'colar do herói': { rank: 'D', xpBonus: 0.1 },
   'medalhão do mercador': { rank: 'D', missionGoldBonus: 0.1 },
+  // Consumíveis (regras do usuário, 2026-12-06). Rank D é padrão de Claude.
+  'poção de vida': { rank: 'D', consumable: { health: 30 } },
+  'poção de stamina': { rank: 'D', consumable: { stamina: 30 } },
+  'poção de mana': { rank: 'D', consumable: { mana: 30 } },
+  'tônico da força': { rank: 'D', consumable: { buff: { stats: { strength: 1 }, untilMissionEnd: true } } },
+  'elixir da agilidade': { rank: 'D', consumable: { buff: { stats: { speed: 1 }, durationMs: TWO_HOURS } } },
+  'chá do sábio': { rank: 'D', consumable: { buff: { stats: { intelligence: 1 }, durationMs: TWO_HOURS } } },
   'armadura leve': { rank: 'D' },
   'armadura média': { rank: 'D' },
   'armadura pesada': { rank: 'D' },
@@ -200,5 +219,9 @@ export const DEBUG_EQUIPMENT: { label: string; items: string[] }[] = [
       'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira', 'Anel de Âmbar', 'Anel de Mox',
       'Amuleto da Fúria', 'Colar do Sangue', 'Pingente de Espinhos', 'Colar do Herói', 'Medalhão do Mercador',
     ],
+  },
+  {
+    label: 'consumíveis',
+    items: ['Poção de Vida', 'Poção de Stamina', 'Poção de Mana', 'Tônico da Força', 'Elixir da Agilidade', 'Chá do Sábio'],
   },
 ];

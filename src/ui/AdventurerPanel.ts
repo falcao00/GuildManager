@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { CLASSES, RACES, RESOURCE_LABELS, XP_TO_NEXT_RANK } from '../data/adventurers';
 import {
   EQUIPMENT_SLOTS, EQUIPMENT_SLOT_LABELS, effectiveStats, equipmentOf, maxHealth, maxResource, resourceType,
-  type AdventurerData, type EquipmentSlot,
+  modifierActive, type AdventurerData, type EquipmentSlot, type StatModifier,
 } from '../systems/Adventurer';
 import { formatGameDate, gameDate } from '../systems/GameClock';
 import { activityLabel, GameState } from '../systems/GameState';
@@ -120,6 +120,11 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
     }
   }
 
+  // Efeitos de consumíveis que estão valendo e botão para usar um consumível do inventário.
+  const effects = a.modifiers.filter((m) => m.source === 'buff' && modifierActive(m)).map((m) => `${m.name} (${buffTimeLeft(m)})`);
+  layer.add(scene.add.text(left, top + 432, `Efeitos: ${effects.length ? effects.join(', ') : 'nenhum'}`, { ...FONT.small, color: css(COLORS.text), wordWrap: { width: colW } }).setOrigin(0, 0.5));
+  if (member) layer.add(new Button(scene, left + 110, top + 482, 'Usar consumível', () => consumablePicker(scene, a, reopen), { width: 220, height: 36, fontSize: 15 }));
+
   layer.add(new Button(scene, width / 2, top + ph - 40, 'Fechar', close, { width: 200 }));
   return layer;
 }
@@ -129,6 +134,56 @@ function itemLabel(name: string, sep = '\n') {
   const weight = armorWeight(name);
   if (!weight || name.toLowerCase().includes(ARMOR_WEIGHT_LABELS[weight].toLowerCase())) return name;
   return `${name}${sep}(${ARMOR_WEIGHT_LABELS[weight]})`;
+}
+
+/** Quanto falta para um buff acabar. */
+function buffTimeLeft(m: StatModifier) {
+  if (m.untilMissionEnd) return 'até o fim da próxima missão';
+  if (m.until === undefined) return 'sem prazo';
+  const min = Math.max(1, Math.ceil((m.until - Date.now()) / 60000));
+  return min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}min` : `${min} min`;
+}
+
+/** Consumíveis do inventário da guilda: clicar num usa no aventureiro. */
+function consumablePicker(scene: Phaser.Scene, a: AdventurerData, onChange: () => void) {
+  const state = GameState.get();
+  const { width, height } = scene.scale;
+  const pw = 700;
+  const ph = 420;
+  const top = height / 2 - ph / 2;
+  const layer = scene.add.container(0, 0).setDepth(2100);
+  const close = () => layer.destroy();
+  const overlay = scene.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0).setInteractive();
+  overlay.on('pointerup', close);
+  layer.add([overlay, scene.add.rectangle(width / 2, height / 2, pw, ph, COLORS.panel).setStrokeStyle(3, COLORS.gold).setInteractive()]);
+  layer.add([
+    scene.add.text(width / 2, top + 36, `Usar consumível em ${a.name}`, { ...FONT.heading, fontSize: '24px' }).setOrigin(0.5),
+    scene.add.text(width / 2, top + 68, 'Inventário da guilda · Consumíveis', FONT.small).setOrigin(0.5),
+  ]);
+  const items = state.consumables;
+  const gap = 12;
+  const gridW = PICK_COLS * PICK_SIZE + (PICK_COLS - 1) * gap;
+  const x0 = width / 2 - gridW / 2 + PICK_SIZE / 2;
+  const y0 = top + 105 + PICK_SIZE / 2;
+  if (!items.length) layer.add(scene.add.text(width / 2, top + 180, 'Nenhum consumível no inventário da guilda.', { ...FONT.body, color: css(COLORS.muted) }).setOrigin(0.5));
+  items.slice(0, PICK_COLS * 2).forEach((it, i) => {
+    const x = x0 + (i % PICK_COLS) * (PICK_SIZE + gap);
+    const y = y0 + Math.floor(i / PICK_COLS) * (PICK_SIZE + gap);
+    const box = scene.add.rectangle(x, y, PICK_SIZE, PICK_SIZE, COLORS.bg).setStrokeStyle(2, COLORS.muted, 0.6).setInteractive({ useHandCursor: true });
+    box.on('pointerover', () => box.setStrokeStyle(2, COLORS.gold));
+    box.on('pointerout', () => box.setStrokeStyle(2, COLORS.muted, 0.6));
+    box.on('pointerup', () => {
+      const error = state.useConsumable(a.id, it.id);
+      if (error) return toast(scene, error, COLORS.danger);
+      close();
+      onChange();
+      toast(scene, `${a.name} usou ${it.name}.`);
+    });
+    layer.add([box, scene.add.text(x, y, it.name, { ...FONT.small, color: css(COLORS.text), fontSize: '14px', align: 'center', wordWrap: { width: PICK_SIZE - 8 } }).setOrigin(0.5)]);
+    if (it.quantity > 1) layer.add(scene.add.text(x + PICK_SIZE / 2 - 5, y + PICK_SIZE / 2 - 3, `x${it.quantity}`, FONT.small).setOrigin(1));
+    rankBadge(scene, layer, it.name, x + PICK_SIZE / 2, y - PICK_SIZE / 2);
+  });
+  layer.add(new Button(scene, width / 2, top + ph - 40, 'Fechar', close, { width: 200 }));
 }
 
 /** Etiqueta com o rank do item no canto do quadro (itens do catálogo). */
