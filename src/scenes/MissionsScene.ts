@@ -12,7 +12,7 @@ type SceneData = { page?: number; selected?: string; pickPage?: number; picked?:
 
 /** Uma linha da lista: missão de hoje ou missão de um dia anterior que ainda não foi concluída. */
 type Row = Omit<MissionData, 'partySize' | 'durationMs' | 'gold' | 'energy'> &
-  Partial<Pick<MissionData, 'partySize' | 'durationMs' | 'gold' | 'energy'>> & { old?: boolean };
+  Partial<Pick<MissionData, 'partySize' | 'durationMs' | 'gold' | 'energy' | 'prestige'>> & { old?: boolean };
 
 const ROWS_PER_PAGE = 7;
 const PICKS_PER_PAGE = 4;
@@ -51,6 +51,7 @@ export class MissionsScene extends Phaser.Scene {
           status: 'andamento',
           adventurerIds: act.partyIds ?? [a.id],
           gold: act.gold,
+          prestige: act.prestige,
           partySize: act.partyIds?.length,
           durationMs: act.until - act.since,
           old: true,
@@ -207,7 +208,7 @@ export class MissionsScene extends Phaser.Scene {
     const size = row.partySize ?? 1;
     return [
       `${partyLabel(size)}${size > 1 ? ' aventureiros' : ': 1 aventureiro'}    Duração: ${row.durationMs !== undefined ? formatDuration(row.durationMs) : '?'}`,
-      `Ouro: ${row.gold ?? `${r.gold[0]} a ${r.gold[1]}`}    Prestígio: ${r.prestige[0]} a ${r.prestige[1]}`,
+      `Ouro: ${row.gold ?? `${r.gold[0]} a ${r.gold[1]}`}    Prestígio: ${row.prestige ?? `${r.prestige[0]} a ${r.prestige[1]}`}`,
       size > 1 ? `Cada um dos ${size} traz:` : 'Loot:',
       `   Consumíveis: ${consumables}`,
       `   Itens: ${items}`,

@@ -55,6 +55,7 @@ export type AdventurerActivity =
       title: string;
       /** Ouro da missão e quem está no grupo (missões da primeira versão não têm). */
       gold?: number;
+      prestige?: number;
       partyIds?: string[];
       since: number;
       until: number;

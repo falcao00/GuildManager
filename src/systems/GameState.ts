@@ -52,6 +52,8 @@ export type MissionData = {
   gold: number;
   /** Energia para mandar o grupo (cresce com a duração). */
   energy: number;
+  /** Prestígio fixo (missões com valores do usuário); sem isso, sorteado na faixa do rank. */
+  prestige?: number;
   /** aberta = ninguém pegou; andamento = um grupo está nela; concluida = já foi feita hoje. */
   status: 'aberta' | 'andamento' | 'concluida';
   adventurerIds?: string[];
@@ -404,7 +406,7 @@ export class GameState {
     m.adventurerIds = ids;
     const names = party.map((a) => a.name).join(', ');
     for (const a of party) {
-      a.activity = { kind: 'missao', missionId: m.id, rank: m.rank, title: m.title, gold: m.gold, partyIds: ids, since: now, until: now + m.durationMs };
+      a.activity = { kind: 'missao', missionId: m.id, rank: m.rank, title: m.title, gold: m.gold, prestige: m.prestige, partyIds: ids, since: now, until: now + m.durationMs };
       addHistory(a, 'missao', `Partiu para a missão rank ${m.rank}: ${m.title}${party.length > 1 ? ` (grupo: ${names})` : ''}`, now);
     }
     this.save();
@@ -421,7 +423,7 @@ export class GameState {
     const party = this.guild.adventurers.filter((a) => a.activity?.kind === 'missao' && a.activity.missionId === act.missionId);
     const reward: MissionReward = {
       gold: act.gold ?? randInt(r.gold[0], r.gold[1]),
-      prestige: randInt(r.prestige[0], r.prestige[1]),
+      prestige: act.prestige ?? randInt(r.prestige[0], r.prestige[1]),
       xp: r.xp,
       members: [],
     };
@@ -547,7 +549,7 @@ export function formatDuration(ms: number): string {
 }
 
 /** Sobe quando as regras de sorteio das missões mudam, para refazer as missões abertas do quadro salvo. */
-const MISSION_RULES_VERSION = 3;
+const MISSION_RULES_VERSION = 4;
 const MISSION_RANK_ORDER: MissionRank[] = ['D', 'C', 'B', 'A', 'S'];
 const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
@@ -560,7 +562,7 @@ function rollMission(prestige: number, taken: string[] = []): MissionData {
     // Evita repetir a mesma missão no quadro enquanto houver outra do rank.
     const fresh = fixed.filter((x) => !taken.includes(x.title));
     const f = pick(fresh.length ? fresh : fixed);
-    return { id: crypto.randomUUID(), rank, title: f.title, partySize: f.partySize, durationMs: f.durationMs, gold: f.gold, energy: f.energy, status: 'aberta' };
+    return { id: crypto.randomUUID(), rank, title: f.title, partySize: f.partySize, durationMs: f.durationMs, gold: f.gold, energy: f.energy, prestige: f.prestige, status: 'aberta' };
   }
   const party = rollWeighted(PARTY_RULES.map((p) => [p, p.chance] as [(typeof PARTY_RULES)[number], number]));
   const [lo, hi] = party.duration;

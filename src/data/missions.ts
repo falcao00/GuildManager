@@ -139,18 +139,18 @@ export function missionOddsFor(prestige: number) {
 }
 
 /**
- * Missões com valores fixos definidos pelo usuário (2026-12-06): grupo, duração, ouro e energia.
- * Prestígio, loot e XP continuam pelas regras do rank.
+ * Missões com valores fixos definidos pelo usuário (2026-12-06): grupo, duração, ouro, energia e prestígio.
+ * Loot e XP continuam pelas regras do rank.
  */
-export type FixedMission = { title: string; partySize: 1 | 2 | 3; durationMs: number; gold: number; energy: number };
+export type FixedMission = { title: string; partySize: 1 | 2 | 3; durationMs: number; gold: number; energy: number; prestige: number };
 
 export const FIXED_MISSIONS: Partial<Record<MissionRank, FixedMission[]>> = {
   D: [
-    { title: 'Colher ervas raras', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25 },
-    { title: 'Entregar uma carta selada', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25 },
-    { title: 'Espantar lobos da fazenda', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35 },
-    { title: 'Caçar ratos gigantes', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35 },
-    { title: 'Escoltar o mercador', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45 },
+    { title: 'Colher ervas raras', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Entregar uma carta selada', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Espantar lobos da fazenda', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Caçar ratos gigantes', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Escoltar o mercador', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
   ],
 };
 
