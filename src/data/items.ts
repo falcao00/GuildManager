@@ -1,6 +1,6 @@
 /** Categorias de equipamento e que tipo de item vai em cada espaço do aventureiro. */
 import type { EquipmentSlot } from '../systems/Adventurer';
-import { CLASSES, type ClassId, type Rank } from './adventurers';
+import { CLASSES, type ClassId, type Rank, type Stats } from './adventurers';
 
 export type EquipmentCategory = 'armor' | 'hand' | 'ring' | 'necklace';
 
@@ -80,7 +80,18 @@ export function armorWeight(name: string): ArmorWeight | null {
 // ---------- Armas e escudos (regras do usuário, 2026-12-06) ----------
 
 /** Dados de um item conhecido. damage = dano a mais por golpe; reduction = dano a menos em cada golpe recebido. */
-export type ItemInfo = { rank: Rank; damage?: number; reduction?: number; shield?: boolean };
+export type ItemInfo = {
+  rank: Rank;
+  damage?: number;
+  reduction?: number;
+  shield?: boolean;
+  /** Pontos a mais nos status (anéis). */
+  stats?: Partial<Stats>;
+  /** Vida, Stamina ou Mana máximas a mais (anéis). */
+  health?: number;
+  stamina?: number;
+  mana?: number;
+};
 
 /** Itens com regras definidas, pelo nome em minúsculas. Todos são rank D por enquanto. */
 export const ITEM_CATALOG: Record<string, ItemInfo> = {
@@ -91,6 +102,13 @@ export const ITEM_CATALOG: Record<string, ItemInfo> = {
   'varinha complexa': { rank: 'D', damage: 2 },
   'adaga': { rank: 'D', damage: 1 },
   'escudo grande': { rank: 'D', reduction: 2, shield: true },
+  // Anéis (regras do usuário, 2026-12-06). Rank D é padrão de Claude.
+  'anel de rubi': { rank: 'D', health: 20 },
+  'anel de esmeralda': { rank: 'D', stamina: 20 },
+  'anel de turmalina': { rank: 'D', mana: 20 },
+  'anel de safira': { rank: 'D', stats: { intelligence: 1 } },
+  'anel de âmbar': { rank: 'D', stats: { strength: 1 } },
+  'anel de mox': { rank: 'D', stats: { speed: 1 } },
   'armadura leve': { rank: 'D' },
   'armadura média': { rank: 'D' },
   'armadura pesada': { rank: 'D' },
@@ -138,6 +156,11 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
     if (!kind) return 'Nenhuma classe usa este item por enquanto.';
     if (!CLASS_WEAPONS[classId].kinds.includes(kind)) return `${CLASSES[classId].name} só usa ${CLASS_WEAPONS[classId].label}.`;
   }
+  // Anel de Stamina não serve para quem usa Mana, e vice-versa.
+  const info = itemInfo(name);
+  const res = CLASSES[classId].resource;
+  if (info?.stamina && res !== 'stamina') return `${CLASSES[classId].name} usa Mana, não Stamina.`;
+  if (info?.mana && res !== 'mana') return `${CLASSES[classId].name} usa Stamina, não Mana.`;
   const weight = armorWeight(name);
   if (!weight || CLASS_ARMOR[classId].includes(weight)) return null;
   const allowed = CLASS_ARMOR[classId].map((w) => ARMOR_WEIGHT_LABELS[w].toLowerCase()).join(' e ');
@@ -147,5 +170,6 @@ export function cannotEquipReason(classId: ClassId, name: string): string | null
 /** Itens de teste para o botão de debug do Inventário (só no npm run dev). */
 export const DEBUG_EQUIPMENT = [
   'Armadura leve', 'Armadura média', 'Armadura pesada', 'Espada curta', 'Espada longa', 'Maça', 'Adaga', 'Varinha simples',
-  'Varinha complexa', 'Escudo grande', 'Anel de cobre', 'Colar de dentes',
+  'Varinha complexa', 'Escudo grande', 'Anel de Rubi', 'Anel de Esmeralda', 'Anel de Turmalina', 'Anel de Safira',
+  'Anel de Âmbar', 'Anel de Mox',
 ];
