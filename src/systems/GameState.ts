@@ -707,7 +707,7 @@ export function formatDuration(ms: number): string {
 }
 
 /** Sobe quando as regras de sorteio das missões mudam, para refazer as missões abertas do quadro salvo. */
-const MISSION_RULES_VERSION = 4;
+const MISSION_RULES_VERSION = 5;
 const MISSION_RANK_ORDER: MissionRank[] = ['D', 'C', 'B', 'A', 'S'];
 const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
