@@ -1,4 +1,5 @@
 import { STAT_MAX, STAT_MIN } from '../data/config';
+import { equippedTotal, itemInfo } from '../data/items';
 import {
   CLASSES, RACES, RANKS, RANK_MULTIPLIER, XP_TO_NEXT_RANK,
   type ClassId, type RaceId, type Rank, type ResourceType, type Stats,
@@ -10,10 +11,79 @@ export type StatModifier = {
   source: 'arma' | 'armadura' | 'maldicao' | 'buff';
   name: string;
   stats: Partial<Stats>;
+  /** Buff temporário: vale até este momento (ms). */
+  until?: number;
+  /** Buff que vale até o fim da próxima missão concluída. */
+  untilMissionEnd?: boolean;
 };
+
+/** Se o modificador ainda vale (buffs com prazo vencem sozinhos). */
+export const modifierActive = (m: StatModifier, now = Date.now()) => m.until === undefined || now < m.until;
 
 /** Item que o aventureiro está carregando. Formato provisório: será detalhado quando existirem itens. */
 export type HeldItem = { id: string; name: string; quantity: number };
+
+/** Os 5 espaços de equipamento de todo aventureiro. */
+export type EquipmentSlot = 'armor' | 'mainHand' | 'offHand' | 'ring' | 'necklace';
+
+/** Ordem em que os espaços aparecem na tela. */
+export const EQUIPMENT_SLOTS: EquipmentSlot[] = ['armor', 'mainHand', 'offHand', 'ring', 'necklace'];
+
+export const EQUIPMENT_SLOT_LABELS: Record<EquipmentSlot, string> = {
+  armor: 'Armadura',
+  mainHand: 'Mão 1',
+  offHand: 'Mão 2',
+  ring: 'Anel',
+  necklace: 'Colar',
+};
+
+/**
+ * Item equipado. Formato provisório: será detalhado quando existirem itens.
+ * As duas mãos aceitam arma, escudo, varinha, maça etc. (duas armas ou arma + escudo).
+ */
+export type EquippedItem = { id: string; name: string };
+
+/** O que está em cada espaço (null = vazio). */
+export type Equipment = Record<EquipmentSlot, EquippedItem | null>;
+
+export const emptyEquipment = (): Equipment => ({ armor: null, mainHand: null, offHand: null, ring: null, necklace: null });
+
+/** Equipamento do aventureiro; saves antigos sem o campo contam como tudo vazio. */
+export const equipmentOf = (a: Pick<AdventurerData, 'equipment'>): Equipment => ({ ...emptyEquipment(), ...a.equipment });
+
+/** Põe (ou tira, com null) um item num espaço. Retorna o que estava lá antes. */
+export function equipItem(a: AdventurerData, slot: EquipmentSlot, item: EquippedItem | null): EquippedItem | null {
+  const equipment = (a.equipment = equipmentOf(a));
+  const before = { health: maxHealth(a), resource: maxResource(a) };
+  const previous = equipment[slot];
+  equipment[slot] = item;
+  // Anéis de Vida/Stamina/Mana: o atual sobe junto com o máximo; ao tirar, só não passa do novo máximo.
+  const fit = (current: number, oldMax: number, newMax: number) => (newMax > oldMax ? current + newMax - oldMax : Math.min(current, newMax));
+  a.health = fit(a.health, before.health, maxHealth(a));
+  a.resource = fit(a.resource, before.resource, maxResource(a));
+  return previous;
+}
+
+/** Multiplicador do ouro de uma missão: +10% para cada aventureiro do grupo com Medalhão do Mercador. */
+export function missionGoldMultiplier(party: Pick<AdventurerData, 'equipment'>[]): number {
+  return 1 + party.reduce((sum, a) => sum + equippedTotal(a.equipment, 'missionGoldBonus'), 0);
+}
+
+/** Bônus dos itens equipados (anéis etc.): status, Vida e Stamina/Mana máximas. */
+function equipmentBonus(a: Pick<AdventurerData, 'equipment'>) {
+  const bonus = { strength: 0, speed: 0, intelligence: 0, health: 0, stamina: 0, mana: 0 };
+  for (const it of Object.values(a.equipment ?? {})) {
+    const info = it ? itemInfo(it.name) : undefined;
+    if (!info) continue;
+    bonus.strength += info.stats?.strength ?? 0;
+    bonus.speed += info.stats?.speed ?? 0;
+    bonus.intelligence += info.stats?.intelligence ?? 0;
+    bonus.health += info.health ?? 0;
+    bonus.stamina += info.stamina ?? 0;
+    bonus.mana += info.mana ?? 0;
+  }
+  return bonus;
+}
 
 /** Uma entrada do histórico de aventuras (recrutamento, missões, lutas...). */
 export type AdventureRecord = {
@@ -36,6 +106,8 @@ export type AdventurerData = {
   health: number;
   resource: number;
   modifiers: StatModifier[];
+  /** Equipamento nos 5 espaços (saves antigos podem não ter: tudo vazio). */
+  equipment?: Equipment;
   /** Loot que está carregando agora (saves antigos podem não ter). */
   items?: HeldItem[];
   /** Histórico de aventuras, do mais antigo para o mais novo (saves antigos podem não ter). */
@@ -75,9 +147,13 @@ export function typicalStats(classId: ClassId, raceId: RaceId): Stats {
 }
 
 /** Status final: base + equipamentos, maldições e buffs, sempre entre 0 e 10. */
-export function effectiveStats(a: Pick<AdventurerData, 'classId' | 'raceId' | 'stats' | 'modifiers'>): Stats {
+export function effectiveStats(a: Pick<AdventurerData, 'classId' | 'raceId' | 'stats' | 'modifiers' | 'equipment'>): Stats {
   const s = { ...(a.stats ?? typicalStats(a.classId, a.raceId)) };
-  for (const m of a.modifiers) {
+  const eq = equipmentBonus(a);
+  s.strength += eq.strength;
+  s.speed += eq.speed;
+  s.intelligence += eq.intelligence;
+  for (const m of a.modifiers.filter((x) => modifierActive(x))) {
     s.strength += m.stats.strength ?? 0;
     s.speed += m.stats.speed ?? 0;
     s.intelligence += m.stats.intelligence ?? 0;
@@ -85,16 +161,17 @@ export function effectiveStats(a: Pick<AdventurerData, 'classId' | 'raceId' | 's
   return { strength: clampStat(s.strength), speed: clampStat(s.speed), intelligence: clampStat(s.intelligence) };
 }
 
-export function maxHealth(a: Pick<AdventurerData, 'classId' | 'raceId' | 'rank'>): number {
-  return Math.round((CLASSES[a.classId].health + RACES[a.raceId].healthBonus) * RANK_MULTIPLIER[a.rank]);
+export function maxHealth(a: Pick<AdventurerData, 'classId' | 'raceId' | 'rank' | 'equipment'>): number {
+  return Math.round((CLASSES[a.classId].health + RACES[a.raceId].healthBonus) * RANK_MULTIPLIER[a.rank]) + equipmentBonus(a).health;
 }
 
 export function resourceType(a: Pick<AdventurerData, 'classId'>): ResourceType {
   return CLASSES[a.classId].resource;
 }
 
-export function maxResource(a: Pick<AdventurerData, 'classId' | 'rank'>): number {
-  return Math.round(CLASSES[a.classId].resourceMax * RANK_MULTIPLIER[a.rank]);
+export function maxResource(a: Pick<AdventurerData, 'classId' | 'rank' | 'equipment'>): number {
+  const eq = equipmentBonus(a);
+  return Math.round(CLASSES[a.classId].resourceMax * RANK_MULTIPLIER[a.rank]) + (resourceType(a) === 'stamina' ? eq.stamina : eq.mana);
 }
 
 export function createAdventurer(name: string, classId: ClassId, raceId: RaceId, stats: Stats, rank: Rank = 'D'): AdventurerData {
@@ -109,6 +186,7 @@ export function createAdventurer(name: string, classId: ClassId, raceId: RaceId,
     health: 0,
     resource: 0,
     modifiers: [],
+    equipment: emptyEquipment(),
     items: [],
     history: [],
   };
@@ -120,7 +198,7 @@ export function createAdventurer(name: string, classId: ClassId, raceId: RaceId,
 /** Dá experiência e sobe de rank quantas vezes for preciso. Retorna os ranks alcançados. */
 export function addExperience(a: AdventurerData, amount: number): Rank[] {
   const promoted: Rank[] = [];
-  a.xp += amount;
+  a.xp += Math.round(amount * (1 + equippedTotal(a.equipment, 'xpBonus'))); // Colar do Herói: +10%
   let needed = XP_TO_NEXT_RANK[a.rank];
   while (needed !== null && a.xp >= needed) {
     a.xp -= needed;

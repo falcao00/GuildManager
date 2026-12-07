@@ -28,6 +28,6 @@ export function toast(scene: Phaser.Scene, message: string, color = COLORS.text)
   const t = scene.add
     .text(width / 2, height - 100, message, { ...FONT.body, color: css(color), backgroundColor: css(COLORS.panel), padding: { x: 16, y: 8 } })
     .setOrigin(0.5)
-    .setDepth(1500);
+    .setDepth(3000); // acima dos painéis (2000)
   scene.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 400, onComplete: () => t.destroy() });
 }
