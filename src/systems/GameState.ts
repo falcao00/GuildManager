@@ -11,7 +11,7 @@ import { STAT_MAX } from '../data/config';
 import { addExperience, addHeldItem, addHistory, missionGoldMultiplier, type AdventurerData } from './Adventurer';
 import {
   canTakeMission, CONSUMABLES, FIXED_MISSIONS, MISSION_ITEMS, MISSION_PLACES, MISSION_RULES, MISSION_STEP_MS, MISSION_TITLES,
-  missionEnergy, missionGold, missionOddsFor, PARTY_RULES, type MissionRank,
+  lootItemWeight, missionEnergy, missionGold, missionOddsFor, PARTY_RULES, type MissionRank,
 } from '../data/missions';
 import { equipItem as equipOn, type EquipmentSlot } from './Adventurer';
 import { cannotEquipReason, equipmentCategory, isShield, itemInfo, SLOT_CATEGORY } from '../data/items';
@@ -459,7 +459,7 @@ export class GameState {
       }
       for (const drop of r.items) {
         if (Math.random() >= drop.chance) continue;
-        const name = pick(MISSION_ITEMS[drop.rank]);
+        const name = rollWeighted(MISSION_ITEMS[drop.rank].map((n) => [n, lootItemWeight(n)] as [string, number]));
         // Itens com regras já mostram o rank na etiqueta; os provisórios levam "(rank)" no nome.
         loot.items.push(itemInfo(name) ? name : `${name} (${drop.rank})`);
       }

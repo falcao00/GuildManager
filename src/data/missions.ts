@@ -4,7 +4,7 @@
  * XP, o ouro da missão S e as listas de itens são padrões e podem mudar.
  */
 import type { Rank } from './adventurers';
-import { RANK_D_CONSUMABLES, RANK_D_EQUIPMENT } from './items';
+import { RANK_D_CONSUMABLES, RANK_D_EQUIPMENT, RANK_D_JEWELRY, RANK_D_WEAPONS } from './items';
 
 /** Ranks de missão: vão de D até S (não existe missão SS). */
 export const MISSION_RANKS = ['D', 'C', 'B', 'A', 'S'] as const;
@@ -163,6 +163,21 @@ export const MISSION_TITLES: Record<Exclude<MissionRank, 'D'>, string[]> = {
   S: ['Enfrentar o dragão ancião', 'Banir o lorde demônio', 'Recuperar a coroa perdida', 'Destruir o lich da torre', 'Deter a horda das montanhas'],
 };
 export const MISSION_PLACES = ['na Floresta Sombria', 'no Pântano Cinzento', 'nas Colinas de Pedra', 'na Costa Partida', 'no Desfiladeiro Rubro', 'na Estrada Velha'];
+
+/**
+ * Peso de cada equipamento no sorteio do loot (pedido do usuário 2026-12-07: mais armas).
+ * Quanto maior o peso, mais comum. A chance de cair um equipamento (40% na missão D) não muda,
+ * só qual equipamento cai. Itens sem peso aqui valem 1.
+ */
+export const LOOT_WEIGHTS = { arma: 3, armadura: 1.5, escudo: 1.5, joia: 1 };
+export function lootItemWeight(name: string): number {
+  const n = name.toLowerCase();
+  if (n.startsWith('armadura')) return LOOT_WEIGHTS.armadura;
+  if (n.startsWith('escudo')) return LOOT_WEIGHTS.escudo;
+  if (RANK_D_JEWELRY.includes(name)) return LOOT_WEIGHTS.joia;
+  if (RANK_D_WEAPONS.includes(name)) return LOOT_WEIGHTS.arma;
+  return 1;
+}
 
 /** Consumíveis do loot (os rank D de src/data/items.ts; pedido do usuário 2026-12-06). */
 export const CONSUMABLES = RANK_D_CONSUMABLES;
