@@ -87,6 +87,113 @@ const SCRIPTS: Record<string, Script> = {
     ],
     climax: ['A caravana chegou inteira ao mercado. O mercador pagou e agradeceu.'],
   },
+  'Buscar o gato da padeira': {
+    ida: ['{quem} saiu procurando o gato Bolinho pelas ruas e telhados.'],
+    meio: [
+      '{um} perguntou pelo gato a umas crianças, que apontaram o beco do curtume.',
+      '{um} achou pegadas de patinhas na farinha derramada.',
+      'Um cachorro bravo bloqueou o beco. {um} distraiu o bicho com um pedaço de pão.',
+      '{um} ouviu um miado vindo do alto da torre do sino.',
+    ],
+    climax: ['{um} subiu na torre e desceu com o gato no colo, todo arranhado.'],
+  },
+  'Limpar o poço da vila': {
+    ida: ['{quem} desceu até a praça com cordas e um balde.'],
+    meio: [
+      '{um} desceu pela corda até o fundo do poço. A água está verde.',
+      '{um} tirou do poço uma bota velha, um balde furado e uma cobra-d’água.',
+      'Uma lesma gigante grudou na parede do poço! {um} está em combate.',
+      '{um} raspou o limo das pedras até a água clarear.',
+    ],
+    climax: ['A água do poço voltou a ficar limpa e os moradores comemoram.'],
+  },
+  'Levar remédios ao eremita': {
+    ida: ['{quem} pegou a sacola de remédios com o boticário e partiu para as montanhas.'],
+    meio: [
+      '{um} subiu a trilha da montanha. O vento frio corta o rosto.',
+      'Um lobo magro seguiu {um} pela trilha, mas desistiu.',
+      '{um} atravessou um riacho de pedra em pedra sem molhar os remédios.',
+      '{um} achou a cabana do eremita escondida atrás de uma cachoeira.',
+    ],
+    climax: ['O eremita tomou o remédio e, agradecido, contou uma lenda antiga a {um}.'],
+  },
+  'Vigiar o celeiro à noite': {
+    ida: ['{quem} chegou ao celeiro ao pôr do sol e acendeu um lampião.'],
+    meio: [
+      '{um} subiu no palheiro para ter visão da estrada.',
+      'Um barulho no milho! Era só uma coruja caçando ratos.',
+      '{um} viu duas sombras se aproximando da porta dos fundos.',
+      'Ladrões de grãos tentaram arrombar a porta! {um} está em combate.',
+    ],
+    climax: ['Os ladrões fugiram de mãos vazias e o celeiro amanheceu intacto.'],
+  },
+  'Expulsar os kobolds do moinho': {
+    ida: ['{quem} está indo até o moinho {lugar}.'],
+    meio: [
+      'O moleiro conta que os kobolds roubam farinha toda noite.',
+      '{um} achou um túnel cavado embaixo da roda d’água.',
+      '{outro} entrou no túnel e caiu numa armadilha de rede.',
+      'Kobolds atacaram com lanças pequenas! {quem} está em combate.',
+      '{um} derrubou o xamã kobold, que fugiu gritando.',
+    ],
+    climax: ['O grupo tapou o túnel e os kobolds abandonaram o moinho.'],
+  },
+  'Recuperar as ovelhas roubadas': {
+    ida: ['{quem} partiu atrás do rebanho roubado {lugar}.'],
+    meio: [
+      '{um} encontrou lã presa nos espinhos ao lado da trilha.',
+      '{outro} seguiu as pegadas até um acampamento de ladrões de gado.',
+      'O grupo esperou a noite cair para se aproximar.',
+      'Os ladrões perceberam! {um} está em combate.',
+      '{outro} abriu o cercado enquanto {um} segurava os ladrões.',
+    ],
+    climax: ['O grupo trouxe as ovelhas de volta, contando uma por uma.'],
+  },
+  'Destruir o ninho de vespas gigantes': {
+    ida: ['{quem} juntou fumaça, tochas e panos grossos e partiu rumo {rumo}.'],
+    meio: [
+      'O zumbido dá para ouvir de longe. O ninho é do tamanho de uma carroça.',
+      '{um} acendeu as tochas para fazer fumaça.',
+      'As vespas saíram em enxame! {quem} está em combate.',
+      '{outro} levou uma ferroada no braço e está inchado, mas aguenta.',
+      '{um} acertou a rainha das vespas quando ela saiu do ninho.',
+    ],
+    climax: ['{outro} ateou fogo no ninho, que caiu da árvore em chamas.'],
+  },
+  'Investigar a cripta da vila': {
+    ida: ['{quem} pegou a chave da cripta com o padre da vila.'],
+    meio: [
+      'Os moradores falam de gemidos vindos da cripta à noite.',
+      '{um} desceu a escada com uma tocha. O ar cheira a mofo.',
+      '{outro} achou um caixão aberto e vazio.',
+      'Um esqueleto levantou do nicho! {quem} está em combate.',
+      '{um} encontrou um amuleto amaldiçoado que fazia os mortos andarem.',
+    ],
+    climax: ['{outro} quebrou o amuleto e a cripta ficou em silêncio de novo.'],
+  },
+  'Proteger a colheita dos saqueadores': {
+    ida: ['{quem} chegou às fazendas {lugar} no meio da colheita.'],
+    meio: [
+      'Os fazendeiros contam que saqueadores vêm toda lua cheia.',
+      '{um} e {outro} cavaram valas e armaram estacas no campo.',
+      '{um} treina os fazendeiros a segurar forcados como lanças.',
+      'Os saqueadores chegaram a cavalo! {quem} está em combate.',
+      '{outro} derrubou o cavalo do líder com uma corda esticada.',
+      'Os fazendeiros ajudam a expulsar os últimos saqueadores.',
+    ],
+    climax: ['A colheita foi salva e a vila fez uma festa para o grupo.'],
+  },
+  'Escoltar os peregrinos ao santuário': {
+    ida: ['{quem} reuniu os peregrinos na saída da cidade, rumo ao santuário.'],
+    meio: [
+      'Os peregrinos cantam hinos pela estrada. {um} pede silêncio na floresta.',
+      'Uma senhora torceu o pé. {outro} carrega a bagagem dela.',
+      'Goblins armaram uma emboscada na ponte! {quem} está em combate.',
+      '{um} espantou os goblins e ninguém se feriu.',
+      'O grupo acampou numa clareira. {outro} fica de vigia.',
+    ],
+    climax: ['Os peregrinos chegaram ao santuário e rezaram pela guilda.'],
+  },
   'Limpar um ninho de goblins': {
     ida: [],
     meio: ['{um} achou pegadas de goblin na lama.', '{quem} encontrou um goblin batedor e está em combate!', '{outro} desarmou uma armadilha de corda.', 'O grupo entrou na caverna do ninho.'],
@@ -255,7 +362,8 @@ export function missionLog(opts: { missionId: string; title: string; rank: Missi
     const keep = new Set(meio.map((t, i) => ({ t, i })).sort((x, y) => Number(y.t.includes('combate')) - Number(x.t.includes('combate')) || x.i - y.i).slice(0, budget).map((x) => x.i));
     meio = meio.filter((_, i) => keep.has(i));
   }
-  const extras = IDA_COMUM.filter(() => rnd() < 0.6).slice(0, Math.max(0, budget - meio.length));
+  // Se a missão já tem a própria frase de partida, não repete a saída pelos portões.
+  const extras = IDA_COMUM.filter((t, i) => !(i === 0 && idaPropria.length)).filter(() => rnd() < 0.6).slice(0, Math.max(0, budget - meio.length));
   const idaUsed = [...idaPropria, ...extras];
   const texts = [
     names.length === 1 ? `${names[0]} aceitou a missão e está se preparando.` : `${names.join(', ').replace(/, ([^,]*)$/, ' e $1')} aceitaram a missão e estão se preparando.`,

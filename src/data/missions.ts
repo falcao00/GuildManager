@@ -152,6 +152,17 @@ export const FIXED_MISSIONS: Partial<Record<MissionRank, FixedMission[]>> = {
     { title: 'Espantar lobos da fazenda', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
     { title: 'Caçar ratos gigantes', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
     { title: 'Escoltar o mercador', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
+    // 10 novas (pedido do usuário 2026-12-07), nos mesmos três formatos.
+    { title: 'Buscar o gato da padeira', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Limpar o poço da vila', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Levar remédios ao eremita', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Vigiar o celeiro à noite', partySize: 1, durationMs: 2 * H, gold: 15, energy: 25, prestige: 30 },
+    { title: 'Expulsar os kobolds do moinho', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Recuperar as ovelhas roubadas', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Destruir o ninho de vespas gigantes', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Investigar a cripta da vila', partySize: 2, durationMs: 5 * H, gold: 20, energy: 35, prestige: 50 },
+    { title: 'Proteger a colheita dos saqueadores', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
+    { title: 'Escoltar os peregrinos ao santuário', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
   ],
 };
 
