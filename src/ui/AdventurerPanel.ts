@@ -14,7 +14,6 @@ import { StatBars } from './StatBars';
 import { COLORS, FONT, css } from './theme';
 
 const RESOURCE_COLOR = { mana: 0x4a7bc9, stamina: 0x5aa05a } as const;
-const MAX_HISTORY_LINES = 5;
 const SLOT_SIZE = 74;
 
 /**
@@ -111,22 +110,29 @@ export function adventurerPanel(scene: Phaser.Scene, adventurer: AdventurerData)
     }, { width: 120, height: 30, fontSize: 14 }));
   }
 
-  layer.add(scene.add.text(colX, top + 330, 'Histórico de aventuras', { ...FONT.heading, fontSize: '22px' }).setOrigin(0, 0.5));
+  layer.add(scene.add.text(colX, top + 318, 'Histórico de aventuras', { ...FONT.heading, fontSize: '22px' }).setOrigin(0, 0.5));
   const history = [...(a.history ?? [])].reverse(); // mais recente primeiro
   const foundedAt = GameState.readSave()?.foundedAt ?? Date.now();
   if (!history.length) {
-    layer.add(scene.add.text(colX, top + 355, 'Nenhuma aventura ainda.', FONT.body).setOrigin(0, 0));
+    layer.add(scene.add.text(colX, top + 340, 'Nenhuma aventura ainda.', FONT.body).setOrigin(0, 0));
   } else {
-    history.slice(0, MAX_HISTORY_LINES).forEach((h, i) => {
-      const y = top + 365 + i * 26;
-      layer.add([
-        scene.add.text(colX, y, formatGameDate(gameDate(foundedAt, h.at)), { ...FONT.small, color: css(COLORS.gold) }).setOrigin(0, 0.5),
-        scene.add.text(colX + 130, y, h.text, { ...FONT.small, color: css(COLORS.text) }).setOrigin(0, 0.5),
-      ]);
-    });
-    if (history.length > MAX_HISTORY_LINES) {
-      layer.add(scene.add.text(colX, top + 365 + MAX_HISTORY_LINES * 26, `e mais ${history.length - MAX_HISTORY_LINES} registros antigos`, FONT.small).setOrigin(0, 0.5));
+    // Textos longos quebram linha dentro da coluna; mostra os registros que couberem acima do botão Fechar.
+    const dateW = 112;
+    const bottom = top + ph - 84;
+    let y = top + 340;
+    let shown = 0;
+    for (const h of history) {
+      const text = scene.add.text(colX + dateW, y, h.text, { ...FONT.small, fontSize: '14px', color: css(COLORS.text), wordWrap: { width: colW - dateW } });
+      if (y + text.height > bottom && shown > 0) {
+        text.destroy();
+        break;
+      }
+      layer.add([scene.add.text(colX, y, formatGameDate(gameDate(foundedAt, h.at)), { ...FONT.small, fontSize: '14px', color: css(COLORS.gold) }), text]);
+      y += text.height + 6;
+      shown++;
     }
+    const rest = history.length - shown;
+    if (rest > 0) layer.add(scene.add.text(colX, y, `e mais ${rest} ${rest === 1 ? 'registro antigo' : 'registros antigos'}`, { ...FONT.small, fontSize: '13px' }));
   }
 
   // Efeitos de consumíveis que estão valendo e botão para usar um consumível do inventário.
