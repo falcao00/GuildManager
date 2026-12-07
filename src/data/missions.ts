@@ -164,6 +164,24 @@ export const FIXED_MISSIONS: Partial<Record<MissionRank, FixedMission[]>> = {
     { title: 'Proteger a colheita dos saqueadores', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
     { title: 'Escoltar os peregrinos ao santuário', partySize: 3, durationMs: 8 * H, gold: 50, energy: 45, prestige: 70 },
   ],
+  // 15 missões C (pedido do usuário 2026-12-07); valores dentro das faixas C do usuário, energia padrão Claude.
+  C: [
+    { title: 'Capturar um ladrão foragido', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Recuperar um relicário roubado', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Caçar o lobo de duas cabeças', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Resgatar o mensageiro perdido', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Desarmar as armadilhas da estrada', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Espionar o acampamento dos orcs', partySize: 1, durationMs: 2 * H, gold: 30, energy: 30, prestige: 150 },
+    { title: 'Limpar um ninho de goblins', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Investigar a mina abandonada', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Matar a aranha gigante do bosque', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Caçar o urso-coruja', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Afugentar as harpias do penhasco', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Calar a bruxa do pântano', partySize: 2, durationMs: 5 * H, gold: 45, energy: 40, prestige: 250 },
+    { title: 'Proteger a caravana', partySize: 3, durationMs: 8 * H, gold: 70, energy: 50, prestige: 400 },
+    { title: 'Defender a vila do ataque orc', partySize: 3, durationMs: 8 * H, gold: 70, energy: 50, prestige: 400 },
+    { title: 'Escoltar o cobrador de impostos', partySize: 3, durationMs: 8 * H, gold: 70, energy: 50, prestige: 400 },
+  ],
 };
 
 /** Nomes das missões sem valores fixos (provisórios); ganham um lugar sorteado no fim. */
