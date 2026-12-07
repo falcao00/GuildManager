@@ -23,9 +23,9 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   },
   quadro: {
     name: 'Quadro de Missões',
-    description: 'Aumenta o número de missões disponíveis.',
+    description: 'Aumenta o número de missões que aparecem por dia.',
     unit: 'missões',
-    values: [3, 5, 7, 10, 15],
+    values: [5, 7, 10, 12, 15], // começa em 5: as 5 missões diárias
     costs: [250, 700, 1800, 4500],
   },
   arsenal: {

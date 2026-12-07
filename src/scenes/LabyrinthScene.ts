@@ -68,6 +68,10 @@ export class LabyrinthScene extends Phaser.Scene {
       this.add.text(px, t + 220, `${a.name} está no Campo de Treino.\nEspere o treino acabar.`, { ...FONT.body, align: 'center' }).setOrigin(0.5);
       return;
     }
+    if (act?.kind === 'missao') {
+      this.add.text(px, t + 220, `${a.name} está em missão.\n${activityLabel(a)}`, { ...FONT.body, align: 'center' }).setOrigin(0.5);
+      return;
+    }
     if (act?.kind === 'labirinto') {
       const time = this.add.text(px, t + 150, '', FONT.body).setOrigin(0.5);
       const gold = this.add.text(px, t + 200, '', { ...FONT.title, fontSize: '36px' }).setOrigin(0.5);

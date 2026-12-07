@@ -36,6 +36,19 @@ export function rollStats(_classId?: ClassId, _raceId?: RaceId): Stats {
   }
 }
 
+export const statTotal = (s: Stats) => s.strength + s.speed + s.intelligence;
+
+/**
+ * Garante que um candidato tenha status somando STARTING_STAT_TOTAL: candidatos salvos por versões
+ * antigas (antes da regra da soma 15, ou convertidos da escala 0-100 com arredondamento) podem somar
+ * 14 ou 16; esses são sorteados de novo. Retorna true se mudou.
+ */
+export function ensureStartingStats(a: AdventurerData): boolean {
+  if (a.stats && statTotal(a.stats) === STARTING_STAT_TOTAL) return false;
+  a.stats = rollStats(a.classId, a.raceId);
+  return true;
+}
+
 /** Nome aleatório para a raça, evitando os nomes já usados. */
 export function suggestName(raceId: RaceId, taken: string[] = []): string {
   const free = NAMES[raceId].filter((n) => !taken.includes(n));
