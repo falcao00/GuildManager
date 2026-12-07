@@ -363,7 +363,7 @@ export function missionLog(opts: { missionId: string; title: string; rank: Missi
     meio = meio.filter((_, i) => keep.has(i));
   }
   // Se a missão já tem a própria frase de partida, não repete a saída pelos portões.
-  const extras = IDA_COMUM.filter((t, i) => !(i === 0 && idaPropria.length)).filter(() => rnd() < 0.6).slice(0, Math.max(0, budget - meio.length));
+  const extras = IDA_COMUM.filter((_, i) => !(i === 0 && idaPropria.length)).filter(() => rnd() < 0.6).slice(0, Math.max(0, budget - meio.length));
   const idaUsed = [...idaPropria, ...extras];
   const texts = [
     names.length === 1 ? `${names[0]} aceitou a missão e está se preparando.` : `${names.join(', ').replace(/, ([^,]*)$/, ' e $1')} aceitaram a missão e estão se preparando.`,
