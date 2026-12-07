@@ -169,7 +169,7 @@ export class MissionsScene extends Phaser.Scene {
           if (typeof result === 'string') return toast(this, result, COLORS.danger);
           showMissionResult(this, act.title, result, () => restart());
         }, { width: 300, primary: true });
-        this.add.text(px, t + ph - 30, 'O loot fica com quem foi (veja no painel do aventureiro).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
+        this.add.text(px, t + ph - 30, 'O loot vai para o inventário da guilda (se estiver cheio, fica na bolsa de quem foi).', { ...FONT.small, fontSize: '13px' }).setOrigin(0.5);
       } else if (import.meta.env.DEV) {
         // Botão de debug (só no npm run dev): termina a missão agora e mostra o resultado.
         new Button(this, px, t + ph - 50, 'DEBUG: concluir agora', () => {
@@ -263,7 +263,7 @@ function showMissionResult(scene: Phaser.Scene, title: string, result: MissionRe
   const lines: string[] = [`+${result.gold} de ouro    +${result.prestige} de prestígio`, ''];
   for (const m of result.members) {
     const loot = [...m.consumables, ...m.items];
-    const bag = (m as { toBag?: string[] }).toBag ?? [];
+    const bag = m.toBag ?? [];
     lines.push(`${m.name}: ${loot.length ? loot.join(', ') : 'nenhum item'}`);
     if (bag.length) lines.push(`   Inventário cheio: ${bag.join(', ')} ficou na bolsa`);
     if (m.promoted.length) lines.push(`   Subiu para o rank ${m.promoted[m.promoted.length - 1]}!`);

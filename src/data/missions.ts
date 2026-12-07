@@ -4,6 +4,7 @@
  * XP, o ouro da missão S e as listas de itens são padrões e podem mudar.
  */
 import type { Rank } from './adventurers';
+import { RANK_D_CONSUMABLES, RANK_D_EQUIPMENT } from './items';
 
 /** Ranks de missão: vão de D até S (não existe missão SS). */
 export const MISSION_RANKS = ['D', 'C', 'B', 'A', 'S'] as const;
@@ -163,12 +164,15 @@ export const MISSION_TITLES: Record<Exclude<MissionRank, 'D'>, string[]> = {
 };
 export const MISSION_PLACES = ['na Floresta Sombria', 'no Pântano Cinzento', 'nas Colinas de Pedra', 'na Costa Partida', 'no Desfiladeiro Rubro', 'na Estrada Velha'];
 
-/** Consumíveis provisórios. */
-export const CONSUMABLES = ['Poção de vida', 'Poção de mana', 'Tônico de stamina', 'Antídoto', 'Bandagem', 'Pão de viagem', 'Elixir menor'];
+/** Consumíveis do loot (os rank D de src/data/items.ts; pedido do usuário 2026-12-06). */
+export const CONSUMABLES = RANK_D_CONSUMABLES;
 
-/** Itens provisórios de cada rank (aparecem como "Nome (rank)"). */
+/**
+ * Itens de cada rank. Rank D: os equipamentos com regras (armas, armaduras, escudo, anéis, colares).
+ * Ranks C a S ainda são provisórios, sem efeito (aparecem como "Nome (rank)").
+ */
 export const MISSION_ITEMS: Record<MissionRank, string[]> = {
-  D: ['Adaga de ferro', 'Escudo de madeira', 'Capuz de couro', 'Cajado simples', 'Anel de cobre'],
+  D: RANK_D_EQUIPMENT,
   C: ['Espada de aço', 'Cota de malha', 'Arco longo', 'Amuleto de prata', 'Botas reforçadas'],
   B: ['Machado rúnico', 'Armadura de placas', 'Cajado de cristal', 'Manto élfico', 'Elmo do guardião'],
   A: ['Lâmina flamejante', 'Escudo do bastião', 'Grimório arcano', 'Arco da tempestade', 'Coroa de mitral'],

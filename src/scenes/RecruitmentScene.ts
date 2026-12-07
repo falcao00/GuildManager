@@ -3,6 +3,7 @@ import { CLASSES, RACES } from '../data/adventurers';
 import { RECRUIT_COST, rankOddsFor } from '../data/recruitment';
 import { effectiveStats, maxHealth } from '../systems/Adventurer';
 import { msUntilNextDay } from '../systems/GameClock';
+import { ensureStartingStats } from '../systems/AdventurerGenerator';
 import { GameState } from '../systems/GameState';
 import { adventurerCard } from '../ui/AdventurerCard';
 import { adventurerPanel } from '../ui/AdventurerPanel';
@@ -56,6 +57,8 @@ export class RecruitmentScene extends Phaser.Scene {
     const state = GameState.get();
     const { width } = this.scale;
     const candidates = state.getCandidates();
+    // Candidatos salvos por versões antigas podem não somar 15: sorteia os status deles de novo.
+    if (candidates.map((c) => ensureStartingStats(c)).some(Boolean)) state.save();
 
     const ms = msUntilNextDay();
     const h = Math.floor(ms / 3_600_000);
@@ -64,6 +67,15 @@ export class RecruitmentScene extends Phaser.Scene {
       .map(([rank, p]) => `${rank} ${p}%`)
       .join(' · ');
     this.add.text(width / 2, y, `Novos candidatos em ${h}h ${String(m).padStart(2, '0')}min   ·   Chances de rank: ${odds}`, FONT.small).setOrigin(0.5);
+
+    // Botão de debug (só no npm run dev): sorteia 5 candidatos novos na hora, sem esperar a virada do dia.
+    if (import.meta.env.DEV) {
+      new Button(this, width - 120, y, 'DEBUG: novos candidatos', () => {
+        delete state.data.recruitment;
+        state.getCandidates();
+        this.scene.restart({ tab: 'candidates' });
+      }, { width: 210, height: 30, fontSize: 13 });
+    }
 
     if (!candidates.length) {
       this.add.text(width / 2, y + 180, 'Você já recrutou todos os candidatos de hoje. Volte amanhã!', FONT.body).setOrigin(0.5);
